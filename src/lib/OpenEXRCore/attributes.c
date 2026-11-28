@@ -549,7 +549,10 @@ add_to_list (
         list->num_alloced = (int32_t) nsize;
         sorted_attrs      = attrs + nsize;
 
-        memcpy (attrs, list->entries, sizeof(exr_attribute_t*) * cattrsz);
+        /* entries are NULL for an empty list, and memcpy with a NULL
+         * source is undefined even for a zero size */
+        if (cattrsz > 0)
+            memcpy (attrs, list->entries, sizeof(exr_attribute_t*) * cattrsz);
         attrs[cattrsz] = nattr;
 
         if (insertpos > 0)
