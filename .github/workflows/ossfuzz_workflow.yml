@@ -70,6 +70,17 @@ jobs:
   Fuzzing:
     runs-on: ubuntu-latest
     steps:
+    - name: Checkout OpenEXR
+      uses: actions/checkout@v7.0.1
+      with:
+        path: openexr
+
+    - name: Checkout OSS-Fuzz
+      uses: actions/checkout@v7.0.1
+      with:
+        repository: google/oss-fuzz
+        path: oss-fuzz
+
     - name: Build Fuzzers
       id: build
       uses: google/oss-fuzz/infra/cifuzz/actions/build_fuzzers@32f1d4deadc82279ec9001a837f2424e185c69a2 # master
@@ -85,7 +96,7 @@ jobs:
         dry-run: false
         language: c++
     - name: Upload Crash
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      uses: actions/upload-artifact@v7.0.2
       if: failure() && steps.build.outcome == 'success'
       with:
         name: artifacts
