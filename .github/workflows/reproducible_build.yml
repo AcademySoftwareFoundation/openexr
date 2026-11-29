@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) Contributors to the OpenEXR Project.
+
+# Verify that the build is reproducible: building the same source twice
+# yields bit-for-bit identical results, even when the build directory,
+# time, timezone, locale, user, file order and other aspects of the
+# environment differ. This uses reprotest, from the Reproducible Builds
+# project: https://salsa.debian.org/reproducible-builds/reprotest
+# See "Reproducible Builds" in website/install.rst.
+
+name: Reproducible Build
+
+on:
+  schedule:
+    # Weekly Sunday build
+    - cron: "0 0 * * 0"
+  pull_request:
+    paths:
+      - '.github/workflows/reproducible_build.yml'
+      - 'share/ci/scripts/linux/check_reproducible_build.sh'
+  push:
+    paths:
+      - '.github/workflows/reproducible_build.yml'
+      - 'share/ci/scripts/linux/check_reproducible_build.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reproducible_build:
+    name: 'Reproducible build, ${{ matrix.name }}'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: shared
+            shared: 'ON'
+          - name: static
+            shared: 'OFF'
+    env:
+      BUILD_SHARED_LIBS: ${{ matrix.shared }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Install reprotest
+        # disorderfs and faketime enable the file ordering and time
+        # variations; without them reprotest skips those variations.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+              reprotest diffoscope-minimal disorderfs faketime \
+              cmake g++ git
+      - name: Allow user namespaces
+        # reprotest's domain_host variation uses unshare, which Ubuntu
+        # 24.04 blocks for unprivileged users via AppArmor.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install dependencies
+        # Build against externally installed dependencies, as the ASWF
+        # container used for releases provides, rather than the vendored
+        # copies. Keep these in sync with the defaults in ci_steps.yml.
+        run: |
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/share/ci/scripts/install_imath.sh" 5f27ba266d3ea1565e912570c30b5eafc89959f1 # v3.2.3
+          "$GITHUB_WORKSPACE/share/ci/scripts/install_libdeflate.sh" 92e6a0db9fa848d742f9eb286c92afc60f2c3dda # v1.26
+          "$GITHUB_WORKSPACE/share/ci/scripts/install_zstd.sh" f8745da6ff1ad1e7bab384bd1f9d742439278e99 # v1.5.7
+          "$GITHUB_WORKSPACE/share/ci/scripts/install_openjph.sh" 345a8bcd1c7a3908e3870797057277660a412073 # 0.33.0
+        shell: bash
+      - name: Build twice under reprotest and compare
+        run: share/ci/scripts/linux/check_reproducible_build.sh "$GITHUB_WORKSPACE"
+        shell: bash

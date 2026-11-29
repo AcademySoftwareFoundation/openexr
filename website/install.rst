@@ -773,6 +773,75 @@ See the CMake documentation for more information (https://cmake.org/cmake/help/v
 
   Echo all compile commands during make. Default is ``OFF``.
 
+Reproducible Builds
+===================
+
+OpenEXR's C and C++ libraries, headers, and command-line tools build
+`reproducibly <https://reproducible-builds.org>`_ on Linux: independent builds of
+the same source, with the same compiler and dependencies, produce
+bit-for-bit identical results, regardless of the directory they are
+built in, the date, the user, and other aspects of the build
+environment. Two workflows support this:
+
+* ``Reproducible Build`` (``.github/workflows/reproducible_build.yml``)
+  runs weekly. It builds twice, for both shared and static libraries,
+  under `reprotest <https://salsa.debian.org/reproducible-builds/reprotest>`_,
+  which varies the build path, time, timezone, locale, user, umask,
+  file ordering, CPU count, and more between the two builds, and
+  compares every installed file, to keep non-deterministic behavior
+  out of the build. It builds against externally installed Imath,
+  libdeflate, zstd, and OpenJPH, not the vendored copies.
+
+* ``Sign Release`` (``.github/workflows/release-sign.yml``) runs when
+  a release is published. It builds the release tag and attaches a
+  manifest of the sha256 checksum of every installed file,
+  ``openexr-<version>.sha256``, to the release, signed with
+  `Sigstore <https://docs.sigstore.dev>`_ like the source tarball
+  (``openexr-<version>.sha256.sigstore.json``).
+
+The build script, ``share/ci/scripts/linux/check_reproducible_build.sh``,
+passes the compiler options that make this possible. In particular,
+``-ffile-prefix-map`` strips the source and build directories from
+anything the compiler embeds (``__FILE__``, assertion messages, debug
+information), the build RPATH is relative (``CMAKE_BUILD_RPATH_USE_ORIGIN``),
+and archives are created deterministically. Anyone building OpenEXR
+reproducibly, such as a distribution, has to pass equivalent options
+for their own toolchain. Run the script without arguments, with
+reprotest installed, to check this build.
+
+To reproduce a release and compare it to the published manifest:
+
+1. Verify the manifest's signature, using the same ``sigstore verify
+   github`` command and certificate identity as for the source
+   tarball (see ``release-sign.yml``), with the manifest in place of
+   the tarball.
+
+2. Use the pinned build environment. It is the ASWF container image
+   recorded by its cryptographic digest, which fully identifies the
+   compiler, CMake, and other tools::
+
+       aswf/ci-openexr:2026@sha256:490239732e1a2472228938ec0f33565365815381f1f0225c02b368933bbb4d4a
+
+3. Check out the release tag and download ``openexr-<version>.sha256``
+   from the release page. The build script builds against the
+   dependencies installed in the container (the 2026 image lacks
+   zstd, so install v1.5.7 first with
+   ``share/ci/scripts/install_zstd.sh``; see ``release-sign.yml``), sets
+   ``SOURCE_DATE_EPOCH`` to the date of the tag's commit, and
+   compares the result to the manifest::
+
+       % docker run --rm -v $PWD:/src -w /src \
+           -e SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct) \
+           aswf/ci-openexr:2026@sha256:490239732e1a2472228938ec0f33565365815381f1f0225c02b368933bbb4d4a \
+           bash -c 'share/ci/scripts/install_zstd.sh \
+               f8745da6ff1ad1e7bab384bd1f9d742439278e99 &&
+               share/ci/scripts/linux/check_reproducible_build.sh \
+               --verify openexr-<version>.sha256 /src'
+
+   The published manifest covers the shared-library build of the C and
+   C++ libraries and tools. The Python module and wheels are not
+   covered.
+
 Cross Compiling / Specifying Specific Compilers
 ===============================================
 
