@@ -777,7 +777,7 @@ Reproducible Builds
 ===================
 
 OpenEXR's C and C++ libraries, headers, and command-line tools build
-`reproducibly <https://reproducible-builds.org>`_: independent builds of
+`reproducibly <https://reproducible-builds.org>`_ on Linux: independent builds of
 the same source, in the same environment, produce bit-for-bit
 identical results. Two workflows support this:
 
