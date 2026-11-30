@@ -59,7 +59,11 @@ workflows:
         - 'linuxfoundation/slack-release-notifier@20261119'
     '.github/workflows/release-sign.yml':
         - 'actions/checkout@v7.0.1'
+        - 'actions/download-artifact@v8.0.2'
+        - 'actions/upload-artifact@v7.0.2'
         - 'sigstore/gh-action-sigstore-python@v3.5.0'
+    '.github/workflows/reproducible_build.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/scorecard.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
