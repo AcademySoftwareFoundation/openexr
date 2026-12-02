@@ -13,12 +13,19 @@
 
 /**************************************/
 
-/* TODO: learn arm neon intrinsics for this */
 #if (defined(__x86_64__) || defined(_M_X64))
 #    if defined(__AVX__) && defined(__F16C__) && (defined(__GNUC__) || defined(__clang__))
 #        define USE_F16C_INTRINSICS
 #    elif (defined(__GNUC__) || defined(__clang__))
 #        define ENABLE_F16C_TEST
+#    endif
+#elif (defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC)) && \
+    !EXR_HOST_IS_NOT_LITTLE_ENDIAN
+#    define USE_NEON_F16_INTRINSICS
+#    if defined(_MSC_VER)
+#        include <arm64_neon.h>
+#    else
+#        include <arm_neon.h>
 #    endif
 #endif
 
@@ -80,7 +87,93 @@ half_to_float_buffer_f16c (float* out, const uint16_t* in, int w)
 }
 #endif
 
-#ifndef USE_F16C_INTRINSICS
+#if defined(USE_NEON_F16_INTRINSICS)
+static inline void
+half_to_float_buffer (float* out, const uint16_t* in, int w)
+{
+    while (w >= 8)
+    {
+        float16x8_t h = vreinterpretq_f16_u16 (vld1q_u16 (in));
+        vst1q_f32 (out, vcvt_f32_f16 (vget_low_f16 (h)));
+        vst1q_f32 (out + 4, vcvt_high_f32_f16 (h));
+        out += 8;
+        in += 8;
+        w -= 8;
+    }
+    if (w >= 4)
+    {
+        float16x4_t h = vreinterpret_f16_u16 (vld1_u16 (in));
+        vst1q_f32 (out, vcvt_f32_f16 (h));
+        out += 4;
+        in += 4;
+        w -= 4;
+    }
+    while (w > 0)
+    {
+        *out++ = half_to_float (*in++);
+        --w;
+    }
+}
+
+static inline void
+half_to_float_3chan_interleave_neon (
+    float*          out,
+    const uint16_t* in0,
+    const uint16_t* in1,
+    const uint16_t* in2,
+    int             w)
+{
+    int x = 0;
+    for (; x + 4 <= w; x += 4)
+    {
+        float32x4x3_t rgb;
+        rgb.val[0] = vcvt_f32_f16 (vreinterpret_f16_u16 (vld1_u16 (in0 + x)));
+        rgb.val[1] = vcvt_f32_f16 (vreinterpret_f16_u16 (vld1_u16 (in1 + x)));
+        rgb.val[2] = vcvt_f32_f16 (vreinterpret_f16_u16 (vld1_u16 (in2 + x)));
+        vst3q_f32 (out, rgb);
+        out += 12;
+    }
+    for (; x < w; ++x)
+    {
+        out[0] = half_to_float (in0[x]);
+        out[1] = half_to_float (in1[x]);
+        out[2] = half_to_float (in2[x]);
+        out += 3;
+    }
+}
+
+static inline void
+half_to_float_4chan_interleave_neon (
+    float*          out,
+    const uint16_t* in0,
+    const uint16_t* in1,
+    const uint16_t* in2,
+    const uint16_t* in3,
+    int             w)
+{
+    int x = 0;
+    for (; x + 4 <= w; x += 4)
+    {
+        float32x4x4_t rgba;
+        rgba.val[0] = vcvt_f32_f16 (vreinterpret_f16_u16 (vld1_u16 (in0 + x)));
+        rgba.val[1] = vcvt_f32_f16 (vreinterpret_f16_u16 (vld1_u16 (in1 + x)));
+        rgba.val[2] = vcvt_f32_f16 (vreinterpret_f16_u16 (vld1_u16 (in2 + x)));
+        rgba.val[3] = vcvt_f32_f16 (vreinterpret_f16_u16 (vld1_u16 (in3 + x)));
+        vst4q_f32 (out, rgba);
+        out += 16;
+    }
+    for (; x < w; ++x)
+    {
+        out[0] = half_to_float (in0[x]);
+        out[1] = half_to_float (in1[x]);
+        out[2] = half_to_float (in2[x]);
+        out[3] = half_to_float (in3[x]);
+        out += 4;
+    }
+}
+#endif
+
+#if !defined(USE_F16C_INTRINSICS) && !defined(USE_NEON_F16_INTRINSICS)
 static inline void
 half_to_float4 (float* out, const uint16_t* src)
 {
@@ -154,7 +247,8 @@ choose_half_to_float_impl (void)
 
 #endif /* ENABLE_F16C_TEST */
 
-#if !(defined(ENABLE_F16C_TEST) || defined(USE_F16C_INTRINSICS))
+#if !(defined(ENABLE_F16C_TEST) || defined(USE_F16C_INTRINSICS) || \
+      defined(USE_NEON_F16_INTRINSICS))
 
 static inline void
 half_to_float_buffer (float* out, const uint16_t* in, int w)
@@ -343,6 +437,9 @@ unpack_half_to_float_3chan_interleave (exr_decode_pipeline_t* decode)
         in2 = in1 + w;
 
         srcbuffer += (int64_t) w * 6; // 3 * sizeof(uint16_t), avoid type conversion
+#ifdef USE_NEON_F16_INTRINSICS
+        half_to_float_3chan_interleave_neon (out, in0, in1, in2, w);
+#else
         for (int x = 0; x < w; ++x)
         {
             out[0] = half_to_float (one_to_native16 (in0[x]));
@@ -350,6 +447,7 @@ unpack_half_to_float_3chan_interleave (exr_decode_pipeline_t* decode)
             out[2] = half_to_float (one_to_native16 (in2[x]));
             out += 3;
         }
+#endif
         out0 += linc0;
     }
     return EXR_ERR_SUCCESS;
@@ -389,6 +487,9 @@ unpack_half_to_float_3chan_interleave_rev (exr_decode_pipeline_t* decode)
         in2 = in1 + w;
 
         srcbuffer += (int64_t) w * 6; // 3 * sizeof(uint16_t), avoid type conversion
+#ifdef USE_NEON_F16_INTRINSICS
+        half_to_float_3chan_interleave_neon (out, in2, in1, in0, w);
+#else
         for (int x = 0; x < w; ++x)
         {
             out[0] = half_to_float (one_to_native16 (in2[x]));
@@ -396,6 +497,7 @@ unpack_half_to_float_3chan_interleave_rev (exr_decode_pipeline_t* decode)
             out[2] = half_to_float (one_to_native16 (in0[x]));
             out += 3;
         }
+#endif
         out0 += linc0;
     }
     return EXR_ERR_SUCCESS;
@@ -709,6 +811,9 @@ unpack_half_to_float_4chan_interleave (exr_decode_pipeline_t* decode)
         in3        = in2 + w;
 
         srcbuffer += (int64_t) w * 8; // 4 * sizeof(uint16_t), avoid type conversion
+#ifdef USE_NEON_F16_INTRINSICS
+        half_to_float_4chan_interleave_neon (out, in0, in1, in2, in3, w);
+#else
         for (int x = 0; x < w; ++x)
         {
             out[0] = half_to_float (one_to_native16 (in0[x]));
@@ -717,6 +822,7 @@ unpack_half_to_float_4chan_interleave (exr_decode_pipeline_t* decode)
             out[3] = half_to_float (one_to_native16 (in3[x]));
             out += 4;
         }
+#endif
         out0 += linc0;
     }
     return EXR_ERR_SUCCESS;
@@ -756,6 +862,9 @@ unpack_half_to_float_4chan_interleave_rev (exr_decode_pipeline_t* decode)
         in3        = in2 + w;
 
         srcbuffer += (int64_t) w * 8; // 4 * sizeof(uint16_t), avoid type conversion
+#ifdef USE_NEON_F16_INTRINSICS
+        half_to_float_4chan_interleave_neon (out, in3, in2, in1, in0, w);
+#else
         for (int x = 0; x < w; ++x)
         {
             out[0] = half_to_float (one_to_native16 (in3[x]));
@@ -764,6 +873,7 @@ unpack_half_to_float_4chan_interleave_rev (exr_decode_pipeline_t* decode)
             out[3] = half_to_float (one_to_native16 (in0[x]));
             out += 4;
         }
+#endif
         out0 += linc0;
     }
     return EXR_ERR_SUCCESS;
