@@ -332,25 +332,15 @@ read_header (
         throw std::runtime_error (
             "HTJ2K chunk header length is larger than the chunk size.");
 
-    try
+    map.resize (header.pull_uint16 (), {visual, -1, 0, 0});
+    for (size_t i = 0; i < map.size (); i++)
     {
-        map.resize (header.pull_uint16 (), {visual, -1, 0, 0});
-        for (size_t i = 0; i < map.size (); i++)
-        {
-            uint16_t file_index = header.pull_uint16 ();
-            if (file_index >= map.size () || map.at (file_index).scratch > 0)
-                throw std::runtime_error (
-                    "HTJ2K chunk header contains invalid file_index values.");
-            map.at (i).file_index = file_index;
-            map.at (file_index).scratch = 1;
-        }
-    }
-    catch (...)
-    {
-        // Leave the caller's cache empty on failure: the decoder keeps
-        // the map across chunks, so a partial one would be reused.
-        map.clear ();
-        throw;
+        uint16_t file_index = header.pull_uint16 ();
+        if (file_index >= map.size() || map.at (file_index).scratch > 0)
+            throw std::runtime_error (
+                "HTJ2K chunk header contains invalid file_index values.");
+        map.at (i).file_index = file_index;
+        map.at (file_index).scratch = 1;
     }
 
     return prefix_sz + payload_sz;
