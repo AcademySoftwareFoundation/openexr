@@ -20,3 +20,11 @@ sphinx:
 python:
   install:
     - requirements: website/requirements.txt
+
+# Use the Sphinx search built into the website instead of the Read the
+# Docs search addon. The addon's script (readthedocs-addons.js) uses
+# new Function(), which requires 'unsafe-eval' in the site's
+# Content-Security-Policy.
+addons:
+  search:
+    enabled: false
