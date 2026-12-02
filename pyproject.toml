@@ -42,7 +42,8 @@ testpaths = ["tests"]
 wheel.expand-macos-universal-tags = true
 sdist.exclude = [".github", "src/examples", "ASWF", "bazel", "share"]
 
-# Only build the PyOpenEXR (cmake --build --target PyOpenEXR).
+# Only build the PyOpenEXR module and the exrheader tool
+# (cmake --build --target PyOpenEXR exrheader).
 build.targets = ["PyOpenEXR", "exrheader"]
 # Only install the "python" component (cmake --install --component python).
 # This makes sure that only files marked as "python" component are installed.
