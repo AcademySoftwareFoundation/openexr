@@ -40,6 +40,13 @@ To install via ``apt-get`` on Ubuntu:
     % sudo apt-get update
     % sudo apt-get install openexr
 
+To install via ``zypper`` on SLES/openSUSE:
+
+.. code-block::
+
+    % sudo zypper refresh
+    % sudo zypper install openexr
+
 macOS
 =====
 
@@ -474,6 +481,19 @@ On Debian/Ubuntu Linux:
 .. code-block::
 
     % apt-get install doxygen python3-sphinx
+    % pip3 install breathe
+    % pip3 install sphinx_press_theme
+
+    % mkdir _build
+    % cd _build
+    % cmake .. -DBUILD_WEBSITE=ON
+    % cmake --build . --target website
+
+On openSUSE Linux:
+
+.. code-block::
+
+    % zypper install doxygen python313-Sphinx
     % pip3 install breathe
     % pip3 install sphinx_press_theme
 
