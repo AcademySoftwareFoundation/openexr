@@ -427,9 +427,12 @@ jobs:
           fi
           if [ -n "${{ inputs.CMAKE_OSX_ARCHITECTURES }}" ]; then
               cmake_args+=("-DCMAKE_OSX_ARCHITECTURES=${{ inputs.CMAKE_OSX_ARCHITECTURES }}")
-              # The pre-installed dependencies in /usr/local are built for
-              # all of the requested architectures, but Homebrew's are
-              # arm64-only and are otherwise found first.
+          fi
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+              # Find the pre-installed dependencies in /usr/local before
+              # Homebrew's, which may be a different version (and are
+              # arm64-only, unlike the multi-architecture ones in
+              # /usr/local).
               cmake_args+=("-DCMAKE_PREFIX_PATH=/usr/local")
           fi
 
@@ -661,9 +664,9 @@ jobs:
           set -x
           EXRWRITER_BUILD_DIR=$WORKSPACE/_build.exrwriter
           PREFIX_PATH="$INSTALL_DIR"
-          if [ -n "${{ inputs.CMAKE_OSX_ARCHITECTURES }}" ]; then
-              # find the multi-architecture dependencies in /usr/local
-              # before Homebrew's arm64-only ones
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+              # find the pre-installed dependencies in /usr/local
+              # before Homebrew's
               PREFIX_PATH="$PREFIX_PATH;/usr/local"
           fi
           "$CMAKE" -S website/src/exrwriter -B "$EXRWRITER_BUILD_DIR" \
@@ -734,9 +737,9 @@ jobs:
           cmake_args+=("-DOPENEXR_FORCE_INTERNAL_OPENJPH=${{ inputs.OPENEXR_FORCE_INTERNAL_OPENJPH }}")
           cmake_args+=("-DOPENEXR_BUILD_EXAMPLES=OFF")
           cmake_args+=("-DOPENEXR_BUILD_TOOLS=OFF")
-          if [ -n "${{ inputs.CMAKE_OSX_ARCHITECTURES }}" ]; then
-              # find the multi-architecture dependencies in /usr/local
-              # before Homebrew's arm64-only ones
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+              # find the pre-installed dependencies in /usr/local
+              # before Homebrew's
               cmake_args+=("-DCMAKE_PREFIX_PATH=/usr/local")
           fi
           quoted_args=$(printf '%q ' "${cmake_args[@]}")
