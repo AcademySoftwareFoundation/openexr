@@ -877,6 +877,17 @@ TileBufferTask::execute ()
         for (int y = tileRange.min.y; y <= tileRange.max.y; ++y)
         {
             //
+            // fillChannelWithZeroes() below takes a sample count, not a byte
+            // count, so count the samples in line y of the tile.
+            //
+
+            uint64_t lineSamples = 0;
+
+            for (int x = tileRange.min.x; x <= tileRange.max.x; ++x)
+                lineSamples += _ofd->getSampleCount (
+                    x - xOffsetForSampleCount, y - yOffsetForSampleCount);
+
+            //
             // Iterate over all image channels.
             //
 
@@ -896,10 +907,7 @@ TileBufferTask::execute ()
                     //
 
                     fillChannelWithZeroes (
-                        writePtr,
-                        _ofd->format,
-                        slice.type,
-                        bytesPerLine[y - tileRange.min.y]);
+                        writePtr, _ofd->format, slice.type, lineSamples);
                 }
                 else
                 {
