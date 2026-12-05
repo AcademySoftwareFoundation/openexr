@@ -574,9 +574,20 @@ LineBufferTask::execute ()
             _lineBuffer->buffer[i - _lineBuffer->minY].resizeErase (
                 static_cast<long> (_ofd->bytesPerLine[i - _ofd->minY]));
 
+            //
+            // lineSampleCount holds the number of samples in line i, which
+            // is what fillChannelWithZeroes() and convertToXdr() below are
+            // given. Assign it rather than accumulate into it: the array
+            // comes from Array::resizeErase(), which leaves its elements
+            // uninitialized.
+            //
+
+            unsigned int lineSamples = 0;
+
             for (int j = _ofd->minX; j <= _ofd->maxX; j++)
-                _ofd->lineSampleCount[i - _ofd->minY] +=
-                    _ofd->getSampleCount (j, i);
+                lineSamples += _ofd->getSampleCount (j, i);
+
+            _ofd->lineSampleCount[i - _ofd->minY] = lineSamples;
         }
 
         //
