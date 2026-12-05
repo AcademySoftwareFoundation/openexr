@@ -23,6 +23,10 @@ separately. To further include the tools in the OpenEXR installation
 after build (i.e. ``cmake --target install``), configure with
 ``OPENEXR_INSTALL_TOOLS=ON``. Both are on by default.
 
+One exception is ``exrheader``, which is included in the OpenEXR
+Python wheels on PyPI, so ``pip install OpenEXR`` also puts it on your
+``PATH``. See :ref:`Python`.
+
 In addition, some tools such as ``exrcheck`` are considered "developer"
 tools in that they are useful when developing and debugging OpenEXR
 itself. These tools may be helpful in identifying security issues,
