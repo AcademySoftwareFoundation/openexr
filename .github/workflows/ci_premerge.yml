@@ -76,6 +76,13 @@ on:
       - '!.github/workflows/**'
       - '.github/workflows/ci_premerge.yml'
       - '.github/workflows/ci_steps.yml'
+  merge_group:
+    # A merge group causes merged PR to be added to a queue and then
+    # merged in succession, triggering a single set of checks on
+    # everything in the queue as a batch, which reduces the number of
+    # builds triggered. This takes effect only when the repo's
+    # "Require merge queue" option is enabled.
+    types: [checks_requested]
 
 permissions:
   contents: read
