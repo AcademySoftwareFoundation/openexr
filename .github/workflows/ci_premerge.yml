@@ -393,6 +393,13 @@ jobs:
             configure_install_prefix: '.tmp'
             cmake: 3.15.7
 
+          - name: arm64
+            # Native Windows ARM64 (MSVC) build and test. This is the
+            # only job that builds the _M_ARM64 /
+            # IMF_HAVE_NEON_WINDOWS_ARM64 paths; the windows-11-arm
+            # Python wheel only runs pytest.
+            os: windows-11-arm
+
           - name: win32-MSVC-x86
             CMAKE_GENERATOR_PLATFORM: Win32
             test_category: 'portability'
