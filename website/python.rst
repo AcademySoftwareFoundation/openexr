@@ -20,6 +20,14 @@ To install the OpenEXR module:
 
    % pip install OpenEXR
 
+Installing the module also installs the :doc:`exrheader
+<bin/exrheader>` command-line tool, which prints the header
+attributes of one or more EXR files:
+
+.. code-block::
+
+   % exrheader image.exr
+
 The module is specifically designed for maximum simplicity and ease of
 use, not for high performance. If your application deals with
 especially large data files, is particular about memory management, or

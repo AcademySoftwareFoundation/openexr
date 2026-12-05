@@ -9,6 +9,8 @@
 
 #include "IlmThread.h"
 
+#include "Iex.h"
+
 #include "ImfArray.h"
 #include "ImfChannelList.h"
 #include "ImfInputFile.h"
@@ -25,6 +27,7 @@
 
 #include <Imath/ImathRandom.h>
 
+#include <algorithm>
 #include <iostream>
 #include <assert.h>
 #include <math.h>
@@ -742,6 +745,155 @@ writeRead (
         true);
 }
 
+void
+testTileCoordsFill (const std::string& tempDir)
+{
+    //
+    // Read a tiled file through the scan line API into slices with
+    // yTileCoords set, sized for a single row of tiles. Channels that
+    // are not in the file ("Z") must be filled at the same tile-relative
+    // rows as channels that are ("H"). The data window is walked in
+    // ranges of 1 to TY scan lines, forwards and backwards, so ranges
+    // straddle rows of tiles and the first line accessed in a row of
+    // tiles isn't always its topmost line.
+    //
+
+    cout << "Testing yTileCoords fill slices on a tiled file" << endl;
+
+    std::string fn = tempDir + "imf_test_tile_coords_fill.exr";
+
+    const int W  = 16;
+    const int H  = 12;
+    const int DX = -3;
+    const int DY = 5;
+    const int TX = 8;
+    const int TY = 4;
+
+    Array2D<half> ph (H, W);
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x)
+            ph[y][x] = half (float (y * W + x));
+
+    {
+        Header hdr (
+            Box2i (V2i (0, 0), V2i (W - 1, H - 1)),
+            Box2i (V2i (DX, DY), V2i (DX + W - 1, DY + H - 1)));
+        hdr.channels ().insert ("H", Channel (IMF::HALF));
+        hdr.setTileDescription (TileDescription (TX, TY, ONE_LEVEL));
+
+        TiledOutputFile out (fn.c_str (), hdr);
+        FrameBuffer     fb;
+        fb.insert (
+            "H",
+            Slice (
+                IMF::HALF,
+                (char*) &ph[-DY][-DX],
+                sizeof (ph[0][0]),
+                sizeof (ph[0][0]) * W));
+        out.setFrameBuffer (fb);
+        out.writeTiles (0, out.numXTiles () - 1, 0, out.numYTiles () - 1);
+    }
+
+    {
+        Array2D<half> hrow (TY, W);
+        Array2D<half> zrow (TY, W);
+
+        const half fillZ = 3.5;
+
+        //
+        // A range of at most TY lines lands on distinct rows of the
+        // one-tile-row buffers, so after each readPixels call every
+        // buffer row that was touched must hold the line it was given
+        // and the other rows must be unchanged.
+        //
+
+        Array2D<half> expectH (TY, W);
+        Array2D<half> expectZ (TY, W);
+
+        for (int backwards = 0; backwards < 2; ++backwards)
+        {
+            for (int step = 1; step <= TY; ++step)
+            {
+                for (int y = 0; y < TY; ++y)
+                    for (int x = 0; x < W; ++x)
+                    {
+                        hrow[y][x]    = 0;
+                        zrow[y][x]    = 0;
+                        expectH[y][x] = 0;
+                        expectZ[y][x] = 0;
+                    }
+
+                //
+                // A fresh InputFile for every pass, so each one starts
+                // with an empty tile cache.
+                //
+
+                InputFile in (fn.c_str ());
+
+                FrameBuffer fb;
+                fb.insert (
+                    "H",
+                    Slice (
+                        IMF::HALF,
+                        (char*) &hrow[0][-DX],
+                        sizeof (hrow[0][0]),
+                        sizeof (hrow[0][0]) * W,
+                        1,
+                        1,
+                        0.0,
+                        false,
+                        true));
+                fb.insert (
+                    "Z",
+                    Slice (
+                        IMF::HALF,
+                        (char*) &zrow[0][-DX],
+                        sizeof (zrow[0][0]),
+                        sizeof (zrow[0][0]) * W,
+                        1,
+                        1,
+                        fillZ,
+                        false,
+                        true));
+                in.setFrameBuffer (fb);
+
+                for (int i = 0; i < H; i += step)
+                {
+                    int lo = i;
+                    int hi = std::min (i + step - 1, H - 1);
+
+                    if (backwards)
+                    {
+                        lo = std::max (H - i - step, 0);
+                        hi = H - 1 - i;
+                    }
+
+                    for (int y = lo; y <= hi; ++y)
+                        for (int x = 0; x < W; ++x)
+                        {
+                            expectH[y % TY][x] = ph[y][x];
+                            expectZ[y % TY][x] = fillZ;
+                        }
+
+                    if (backwards)
+                        in.readPixels (DY + hi, DY + lo);
+                    else
+                        in.readPixels (DY + lo, DY + hi);
+
+                    for (int y = 0; y < TY; ++y)
+                        for (int x = 0; x < W; ++x)
+                        {
+                            assert (hrow[y][x] == expectH[y][x]);
+                            assert (zrow[y][x] == expectZ[y][x]);
+                        }
+                }
+            }
+        }
+    }
+
+    remove (fn.c_str ());
+}
+
 int
 testReread()
 {
@@ -811,12 +963,129 @@ testReread()
     return 0;
 }
 
+void
+testRereadFrameBuffer (const std::string& tempDir)
+{
+    //
+    // readPixels(frameBuffer, y1, y2) must treat its frame buffer the
+    // way setFrameBuffer() does: check the subsampling, fill the
+    // frame buffer's own missing channels, and not reuse a decoder set
+    // up for a different frame buffer.
+    //
+
+    cout << "Testing readPixels with a frame buffer argument" << endl;
+
+    const int   W    = 16;
+    const int   H    = 32;
+    std::string path = tempDir + "imf_test_reread_fb.exr";
+
+    {
+        Header hdr (W, H);
+        hdr.compression () = ZIP_COMPRESSION; // 16 lines per chunk
+        hdr.channels ().insert ("R", Channel (HALF));
+        hdr.channels ().insert ("G", Channel (HALF));
+        hdr.channels ().insert ("B", Channel (HALF));
+
+        vector<half> r (W * H, half (1.f));
+        vector<half> g (W * H, half (2.f));
+        vector<half> b (W * H, half (3.f));
+
+        FrameBuffer fb;
+        fb.insert ("R", Slice (HALF, (char*) r.data (), 2, 2 * W));
+        fb.insert ("G", Slice (HALF, (char*) g.data (), 2, 2 * W));
+        fb.insert ("B", Slice (HALF, (char*) b.data (), 2, 2 * W));
+
+        OutputFile out (path.c_str (), hdr);
+        out.setFrameBuffer (fb);
+        out.writePixels (H);
+    }
+
+    InputFile in (path.c_str (), 0);
+
+    //
+    // Read a line as interleaved FLOAT RGB, then another line of the
+    // same chunk as interleaved HALF RGB, into a buffer with a guard
+    // region after the line.
+    //
+
+    vector<float> f (3 * W);
+    FrameBuffer   ffb;
+    ffb.insert ("R", Slice (FLOAT, (char*) &f[0], 12, 0));
+    ffb.insert ("G", Slice (FLOAT, (char*) &f[1], 12, 0));
+    ffb.insert ("B", Slice (FLOAT, (char*) &f[2], 12, 0));
+    in.readPixels (ffb, 0, 0);
+    assert (f[0] == 1.f && f[1] == 2.f && f[2] == 3.f);
+
+    vector<half> h (6 * W, half (-1.f));
+    FrameBuffer  hfb;
+    hfb.insert ("R", Slice (HALF, (char*) &h[0], 6, 0));
+    hfb.insert ("G", Slice (HALF, (char*) &h[1], 6, 0));
+    hfb.insert ("B", Slice (HALF, (char*) &h[2], 6, 0));
+    in.readPixels (hfb, 1, 1);
+    for (int x = 0; x < W; ++x)
+    {
+        assert (h[3 * x + 0] == half (1.f));
+        assert (h[3 * x + 1] == half (2.f));
+        assert (h[3 * x + 2] == half (3.f));
+    }
+    for (int i = 3 * W; i < 6 * W; ++i)
+        assert (h[i] == half (-1.f));
+
+    //
+    // Missing channels are filled in the frame buffer being read into,
+    // not in the one last passed to setFrameBuffer().
+    //
+
+    vector<half> g1 (W), a1 (W), g2 (W), a2 (W);
+    FrameBuffer  fb1;
+    fb1.insert ("G", Slice (HALF, (char*) g1.data (), 2, 0));
+    fb1.insert ("A", Slice (HALF, (char*) a1.data (), 2, 0, 1, 1, 0.25));
+    in.setFrameBuffer (fb1);
+    in.readPixels (0);
+    assert (a1[0] == half (0.25f));
+
+    a1.assign (W, half (0.f));
+    FrameBuffer fb2;
+    fb2.insert ("G", Slice (HALF, (char*) g2.data (), 2, 0));
+    fb2.insert ("A", Slice (HALF, (char*) a2.data (), 2, 0, 1, 1, 0.5));
+    in.readPixels (fb2, 20, 20);
+    assert (g2[0] == half (2.f));
+    for (int x = 0; x < W; ++x)
+    {
+        assert (a1[x] == half (0.f));
+        assert (a2[x] == half (0.5f));
+    }
+
+    //
+    // A 2x2 subsampled slice for a channel that isn't subsampled in
+    // the file is rejected, as setFrameBuffer() rejects it.
+    //
+
+    vector<half> rs (W * H);
+    FrameBuffer  sfb;
+    sfb.insert ("R", Slice (HALF, (char*) rs.data (), 2, W, 2, 2));
+
+    bool caught = false;
+    try
+    {
+        in.readPixels (sfb, 0, H - 1);
+    }
+    catch (const IEX_NAMESPACE::ArgExc&)
+    {
+        caught = true;
+    }
+    assert (caught);
+
+    remove (path.c_str ());
+}
+
 } // namespace
 
 void
 testScanLineApi (const std::string& tempDir)
 {
     testReread();
+    testRereadFrameBuffer (tempDir);
 
     try
     {
@@ -976,4 +1245,6 @@ testScanLineApi (const std::string& tempDir)
         cerr << "ERROR -- caught exception: " << e.what () << endl;
         assert (false);
     }
+
+    testTileCoordsFill (tempDir);
 }
