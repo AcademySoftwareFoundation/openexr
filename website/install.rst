@@ -458,8 +458,8 @@ Building the Website
 
 The `https://openexr.com <https://openexr.com>`_ website is generated
 via `Sphinx <https://www.sphinx-doc.org>`_ with the `Breathe
-<https://breathe.readthedocs.io>`_ extension, using the `sphinx-press-theme
-<https://pypi.org/project/sphinx-press-theme>`_, and is hosted by
+<https://breathe.readthedocs.io>`_ extension, using the `PyData Sphinx
+Theme <https://pydata-sphinx-theme.readthedocs.io>`_, and is hosted by
 `readthedocs <https://readthedocs.org/projects/openexr>`_. The website
 source is in `restructured text
 <https://www.sphinx-doc.org/en/master/usage/restructuredtext/basics.html>`_
@@ -469,20 +469,18 @@ To build the website locally from the source ``.rst`` files, set the
 CMake option ``BUILD_WEBSITE=ON``. This adds the ``website`` CMake
 target. Generation is off by default.
 
-Building the website requires that ``sphinx``, ``breathe``, and
-``doxygen`` are installed. It further requires the `sphinx-press-theme
-<https://pypi.org/project/sphinx-press-theme>`_. Complete dependencies
-are described in the `requirements.txt
-<https://github.com/AcademySoftwareFoundation/imath/blob/main/website/requirements.txt>`_
-file.
+Building the website requires ``doxygen`` and the Python packages
+listed in the `requirements.txt
+<https://github.com/AcademySoftwareFoundation/openexr/blob/main/website/requirements.txt>`_
+file, which include ``sphinx``, ``breathe``, ``pydata-sphinx-theme``,
+``sphinx-design``, and ``sphinx-copybutton``.
 
 On Debian/Ubuntu Linux:
 
 .. code-block::
 
-    % apt-get install doxygen python3-sphinx
-    % pip3 install breathe
-    % pip3 install sphinx_press_theme
+    % apt-get install doxygen
+    % pip3 install -r website/requirements.txt
 
     % mkdir _build
     % cd _build
