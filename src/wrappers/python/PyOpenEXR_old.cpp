@@ -147,7 +147,7 @@ asBox2i(PyObject* value, const char* minmax, const char* dim)
     return (int) PyLong_AsLong(v);
 }
 
-int
+float
 asBox2f(PyObject* value, const char* minmax, const char* dim)
 {
     PyObject* m = PyObject_GetAttrString (value, minmax);

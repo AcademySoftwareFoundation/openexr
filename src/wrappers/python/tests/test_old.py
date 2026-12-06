@@ -34,9 +34,15 @@ def test_write_read():
 
     h = OpenEXR.Header(width,height)
     h['b2i'] = Imath.Box2i(Imath.V2i(0, 0), Imath.V2i(10, 10))
+    h['b2f'] = Imath.Box2f(Imath.V2f(0.25, 0.5), Imath.V2f(1.75, 2.5))
     h['v2f'] = Imath.V2f(0.0, 1.0)
     h['li'] = Imath.LineOrder(Imath.LineOrder.RANDOM_Y)
-    h['chromaticities'] = Imath.Chromaticities(Imath.V2f(0.0,1.0),Imath.V2i(2.0,3.0),Imath.V2f(4.0,5.0),Imath.V2f(6.0,7.0))
+    h['chromaticities'] = Imath.Chromaticities(
+        Imath.V2f(0.25, 1.5),
+        Imath.V2f(2.75, 3.5),
+        Imath.V2f(4.125, 5.5),
+        Imath.V2f(6.25, 7.0),
+    )
     h['channels'] = {'R' : Imath.Channel(FLOAT),
                      'G' : Imath.Channel(FLOAT),
                      'B' : Imath.Channel(FLOAT),
@@ -62,6 +68,7 @@ def test_write_read():
     assert b == i.channel('B')
     assert a == i.channel('A')
     assert ih['b2i'] == h['b2i']
+    assert ih['b2f'] == h['b2f']
     assert ih['v2f'] == h['v2f']
     assert ih['chromaticities'].red == h['chromaticities'].red
     assert ih['chromaticities'].green == h['chromaticities'].green
