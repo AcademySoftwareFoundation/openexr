@@ -904,6 +904,10 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
         auto C = c.second.cast<const PyChannel&>();
 
         auto pixelType = C.pixelType();
+        py::buffer_info buf = C.pixels.request();
+        auto basePtr = static_cast<uint8_t*>(buf.ptr);
+        size_t yStride = static_cast<size_t>(buf.strides[0]);
+        size_t xStride = static_cast<size_t>(buf.strides[1]);
             
         if (C.pixels.ndim() == 3)
         {
@@ -911,20 +915,16 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
             // The py::dict has RGB or RGBA channels, but the
             // framebuffer needs a slice per dimension
             //
+            size_t cStride = static_cast<size_t>(buf.strides[2]);
                     
             std::string name_prefix;
             if (C.name == "RGB" || C.name == "RGBA")
                 name_prefix = "";
             else
                 name_prefix = C.name + ".";
-                
-            py::buffer_info buf = C.pixels.request();
-            auto basePtr = static_cast<uint8_t*>(buf.ptr);
-            py::dtype dt = C.pixels.dtype();
+        
             int nrgba = C.pixels.shape(2);
-            size_t xStride = dt.itemsize() * nrgba;
-            size_t yStride = xStride * C.pixels.shape(1);
-                    
+                
             auto rPtr = basePtr;
             frameBuffer.insert (name_prefix + "R",
                                 Slice::Make (pixelType,
@@ -933,7 +933,7 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
                                              C.xSampling,
                                              C.ySampling));
 
-            auto gPtr = &basePtr[dt.itemsize()];
+            auto gPtr = &basePtr[cStride];
             frameBuffer.insert (name_prefix + "G",
                                 Slice::Make (pixelType,
                                              static_cast<void*>(gPtr),
@@ -941,7 +941,7 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
                                              C.xSampling,
                                              C.ySampling));
 
-            auto bPtr = &basePtr[2*dt.itemsize()];
+            auto bPtr = &basePtr[2*cStride];
             frameBuffer.insert (name_prefix + "B",
                                 Slice::Make (pixelType,
                                              static_cast<void*>(bPtr),
@@ -951,7 +951,7 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
 
             if (nrgba == 4)
             {
-                auto aPtr = &basePtr[3*dt.itemsize()];
+                auto aPtr = &basePtr[3*cStride];
                 frameBuffer.insert (name_prefix + "A",
                                     Slice::Make (pixelType,
                                                  static_cast<void*>(aPtr),
@@ -964,8 +964,9 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
         {
             frameBuffer.insert (C.name,
                                 Slice::Make (pixelType,
-                                             static_cast<void*>(C.pixels.request().ptr),
-                                             dw, 0, 0,
+                                             basePtr,
+                                             dw,
+                                             xStride, yStride,
                                              C.xSampling,
                                              C.ySampling));
         }
