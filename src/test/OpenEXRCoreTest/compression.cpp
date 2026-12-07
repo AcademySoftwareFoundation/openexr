@@ -1961,6 +1961,13 @@ testHTHeaderBounds (const std::string& tempdir)
     bad_nch[HEADER_SZ + 1] = 32;
     EXRCORE_TEST (read_header_throws (bad_nch, hdr_sz));
 
+    /* channel maps with an out of range file_index are rejected */
+    uint8_t bad_index[64];
+    memcpy (bad_index, buf, hdr_sz);
+    bad_index[HEADER_SZ + 4] = 0xff;
+    bad_index[HEADER_SZ + 5] = 0xff;
+    EXRCORE_TEST (read_header_throws (bad_index, hdr_sz));
+
     /* chunks smaller than the header (e.g. a single HALF or FLOAT
      * sample) must be rejected, so the encoder falls back to storing
      * the chunk uncompressed */

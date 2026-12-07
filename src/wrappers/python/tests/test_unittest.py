@@ -470,6 +470,18 @@ class TestUnittest(unittest.TestCase):
             assert equalWithRelError(m.parts[0].channels["R"].pixels[0][1], 42.0, eps)
             assert equalWithRelError(m.parts[0].channels["G"].pixels[2][3], 666.0, eps)
 
+    def test_header_only_invalid_input(self):
+        invalid_data = b"not an EXR file"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            filename = os.path.join(tmpdir, "invalid.exr")
+            with open(filename, "wb") as output:
+                output.write(invalid_data)
+
+            for source in (filename, BytesIO(invalid_data)):
+                with self.subTest(source=type(source).__name__):
+                    with self.assertRaisesRegex(RuntimeError, "Unable to open"):
+                        OpenEXR.File(source, header_only=True)
+
     def test_header_only(self):
 
         #
@@ -513,7 +525,15 @@ class TestUnittest(unittest.TestCase):
             assert o.parts[1].header["foo"] == "foo1"
             assert o.parts[1].header["m"] == 9
 
+        with open(multipartfilename, "rb") as source:
+            multipart_bytes = source.read()
+
         with OpenEXR.File(multipartfilename, separate_channels=True, header_only=True) as f:
+            with OpenEXR.File(BytesIO(multipart_bytes), separate_channels=True, header_only=True) as stream_file:
+                assert len(f.parts) == len(stream_file.parts) == 2
+                compare_files(f, stream_file)
+                for part in f.parts + stream_file.parts:
+                    assert not part.channels
 
             # change the value of an existing attribute
             f.parts[0].header["foo"] = "foo0!"

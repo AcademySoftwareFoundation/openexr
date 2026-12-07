@@ -40,6 +40,13 @@ To install via ``apt-get`` on Ubuntu:
     % sudo apt-get update
     % sudo apt-get install openexr
 
+To install via ``zypper`` on SLES/openSUSE:
+
+.. code-block::
+
+    % sudo zypper refresh
+    % sudo zypper install openexr
+
 macOS
 =====
 
@@ -451,8 +458,8 @@ Building the Website
 
 The `https://openexr.com <https://openexr.com>`_ website is generated
 via `Sphinx <https://www.sphinx-doc.org>`_ with the `Breathe
-<https://breathe.readthedocs.io>`_ extension, using the `sphinx-press-theme
-<https://pypi.org/project/sphinx-press-theme>`_, and is hosted by
+<https://breathe.readthedocs.io>`_ extension, using the `PyData Sphinx
+Theme <https://pydata-sphinx-theme.readthedocs.io>`_, and is hosted by
 `readthedocs <https://readthedocs.org/projects/openexr>`_. The website
 source is in `restructured text
 <https://www.sphinx-doc.org/en/master/usage/restructuredtext/basics.html>`_
@@ -462,18 +469,29 @@ To build the website locally from the source ``.rst`` files, set the
 CMake option ``BUILD_WEBSITE=ON``. This adds the ``website`` CMake
 target. Generation is off by default.
 
-Building the website requires that ``sphinx``, ``breathe``, and
-``doxygen`` are installed. It further requires the `sphinx-press-theme
-<https://pypi.org/project/sphinx-press-theme>`_. Complete dependencies
-are described in the `requirements.txt
-<https://github.com/AcademySoftwareFoundation/imath/blob/main/website/requirements.txt>`_
-file.
+Building the website requires ``doxygen`` and the Python packages
+listed in the `requirements.txt
+<https://github.com/AcademySoftwareFoundation/openexr/blob/main/website/requirements.txt>`_
+file, which include ``sphinx``, ``breathe``, ``pydata-sphinx-theme``,
+``sphinx-design``, and ``sphinx-copybutton``.
 
 On Debian/Ubuntu Linux:
 
 .. code-block::
 
-    % apt-get install doxygen python3-sphinx
+    % apt-get install doxygen
+    % pip3 install -r website/requirements.txt
+
+    % mkdir _build
+    % cd _build
+    % cmake .. -DBUILD_WEBSITE=ON
+    % cmake --build . --target website
+
+On openSUSE Linux:
+
+.. code-block::
+
+    % zypper install doxygen python313-Sphinx
     % pip3 install breathe
     % pip3 install sphinx_press_theme
 
@@ -773,6 +791,75 @@ See the CMake documentation for more information (https://cmake.org/cmake/help/v
 
   Echo all compile commands during make. Default is ``OFF``.
 
+Reproducible Builds
+===================
+
+OpenEXR's C and C++ libraries, headers, and command-line tools build
+`reproducibly <https://reproducible-builds.org>`_ on Linux: independent builds of
+the same source, with the same compiler and dependencies, produce
+bit-for-bit identical results, regardless of the directory they are
+built in, the date, the user, and other aspects of the build
+environment. Two workflows support this:
+
+* ``Reproducible Build`` (``.github/workflows/reproducible_build.yml``)
+  runs weekly. It builds twice, for both shared and static libraries,
+  under `reprotest <https://salsa.debian.org/reproducible-builds/reprotest>`_,
+  which varies the build path, time, timezone, locale, user, umask,
+  file ordering, CPU count, and more between the two builds, and
+  compares every installed file, to keep non-deterministic behavior
+  out of the build. It builds against externally installed Imath,
+  libdeflate, zstd, and OpenJPH, not the vendored copies.
+
+* ``Sign Release`` (``.github/workflows/release-sign.yml``) runs when
+  a release is published. It builds the release tag and attaches a
+  manifest of the sha256 checksum of every installed file,
+  ``openexr-<version>.sha256``, to the release, signed with
+  `Sigstore <https://docs.sigstore.dev>`_ like the source tarball
+  (``openexr-<version>.sha256.sigstore.json``).
+
+The build script, ``share/ci/scripts/linux/check_reproducible_build.sh``,
+passes the compiler options that make this possible. In particular,
+``-ffile-prefix-map`` strips the source and build directories from
+anything the compiler embeds (``__FILE__``, assertion messages, debug
+information), the build RPATH is relative (``CMAKE_BUILD_RPATH_USE_ORIGIN``),
+and archives are created deterministically. Anyone building OpenEXR
+reproducibly, such as a distribution, has to pass equivalent options
+for their own toolchain. Run the script without arguments, with
+reprotest installed, to check this build.
+
+To reproduce a release and compare it to the published manifest:
+
+1. Verify the manifest's signature, using the same ``sigstore verify
+   github`` command and certificate identity as for the source
+   tarball (see ``release-sign.yml``), with the manifest in place of
+   the tarball.
+
+2. Use the pinned build environment. It is the ASWF container image
+   recorded by its cryptographic digest, which fully identifies the
+   compiler, CMake, and other tools::
+
+       aswf/ci-openexr:2026@sha256:490239732e1a2472228938ec0f33565365815381f1f0225c02b368933bbb4d4a
+
+3. Check out the release tag and download ``openexr-<version>.sha256``
+   from the release page. The build script builds against the
+   dependencies installed in the container (the 2026 image lacks
+   zstd, so install v1.5.7 first with
+   ``share/ci/scripts/install_zstd.sh``; see ``release-sign.yml``), sets
+   ``SOURCE_DATE_EPOCH`` to the date of the tag's commit, and
+   compares the result to the manifest::
+
+       % docker run --rm -v $PWD:/src -w /src \
+           -e SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct) \
+           aswf/ci-openexr:2026@sha256:490239732e1a2472228938ec0f33565365815381f1f0225c02b368933bbb4d4a \
+           bash -c 'share/ci/scripts/install_zstd.sh \
+               f8745da6ff1ad1e7bab384bd1f9d742439278e99 &&
+               share/ci/scripts/linux/check_reproducible_build.sh \
+               --verify openexr-<version>.sha256 /src'
+
+   The published manifest covers the shared-library build of the C and
+   C++ libraries and tools. The Python module and wheels are not
+   covered.
+
 Cross Compiling / Specifying Specific Compilers
 ===============================================
 
@@ -814,3 +901,35 @@ initial generation:
 
     % cmake -G “Ninja” ..
 
+Bazel
+=====
+
+OpenEXR can also be built via `Bazel <https://bazel.build>`_:
+
+.. code-block:: bash
+
+    bazel build //:OpenEXR
+
+Run a tool with ``bazel run``. Put ``--`` before the tool's arguments, for example:
+
+.. code-block:: bash
+
+    bazel run //:exrheader -- image.exr
+    bazel run //:exrinfo -- image.exr
+
+Replace the target name with another tool, such as ``exrmaketiled``,
+``exrmetrics``, ``exrmakepreview``, ``exrmultiview``, ``exrmultipart``,
+``exrcheck``, ``exrmanifest``, ``exr2aces``, ``exrenvmap``, or
+``exrstdattr``.
+
+Build the website documentation with:
+
+.. code-block:: bash
+
+    bazel build //website:docs
+
+To serve the generated documentation locally, run:
+
+.. code-block:: bash
+
+    bazel run //website:docs.serve

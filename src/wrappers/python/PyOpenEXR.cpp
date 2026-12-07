@@ -359,9 +359,12 @@ PyFile::PyFile(const std::string& filename, bool separate_channels,
                bool header_only, int num_threads)
     : filename(filename),
       _header_only(header_only),
-      _num_threads(num_threads < 0 ? globalThreadCount() : num_threads),
-      _inputFile(std::make_unique<MultiPartInputFile>(filename.c_str(), _num_threads))
+      _num_threads(num_threads < 0 ? globalThreadCount() : num_threads)
 {
+    {
+        py::gil_scoped_release release;
+        _inputFile = std::make_unique<MultiPartInputFile>(filename.c_str(), _num_threads);
+    }
     readPartsFromOpenInput(separate_channels);
 }
 
@@ -379,7 +382,10 @@ PyFile::PyFile(py::object binary_stream, bool separate_channels,
     }
 
     _readStream = std::make_unique<PythonBinaryIStream>(std::move(binary_stream));
-    _inputFile  = std::make_unique<MultiPartInputFile>(*_readStream, _num_threads);
+    {
+        py::gil_scoped_release release;
+        _inputFile = std::make_unique<MultiPartInputFile>(*_readStream, _num_threads);
+    }
     readPartsFromOpenInput(separate_channels);
 }
 

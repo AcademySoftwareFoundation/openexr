@@ -6,7 +6,12 @@ set -ex
 
 PYBIND11_VERSION="$1"
 
-SUDO=$(command -v sudo >/dev/null 2>&1 && echo sudo || echo "")
+# Windows runners are already administrators, and Windows 11 ships a
+# sudo.exe that is disabled by default, so only use sudo elsewhere.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) SUDO="" ;;
+  *) SUDO=$(command -v sudo >/dev/null 2>&1 && echo sudo || echo "") ;;
+esac
 
 # Resolve cmake's absolute path up front: sudo's secure_path can
 # differ from the invoking user's PATH.
