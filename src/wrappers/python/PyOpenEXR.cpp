@@ -900,9 +900,8 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
         auto pixelType = C.pixelType();
         py::buffer_info buf = C.pixels.request();
         auto basePtr = static_cast<uint8_t*>(buf.ptr);
-        py::dtype dt = C.pixels.dtype();
-        size_t xStride = buf.strides[1];
-        size_t yStride = buf.strides[0];
+        size_t yStride = static_cast<size_t>(buf.strides[0]);
+        size_t xStride = static_cast<size_t>(buf.strides[1]);
             
         if (C.pixels.ndim() == 3)
         {
@@ -910,6 +909,7 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
             // The py::dict has RGB or RGBA channels, but the
             // framebuffer needs a slice per dimension
             //
+            size_t cStride = static_cast<size_t>(buf.strides[2]);
                     
             std::string name_prefix;
             if (C.name == "RGB" || C.name == "RGBA")
@@ -927,7 +927,7 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
                                              C.xSampling,
                                              C.ySampling));
 
-            auto gPtr = &basePtr[dt.itemsize()];
+            auto gPtr = &basePtr[cStride];
             frameBuffer.insert (name_prefix + "G",
                                 Slice::Make (pixelType,
                                              static_cast<void*>(gPtr),
@@ -935,7 +935,7 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
                                              C.xSampling,
                                              C.ySampling));
 
-            auto bPtr = &basePtr[2*dt.itemsize()];
+            auto bPtr = &basePtr[2*cStride];
             frameBuffer.insert (name_prefix + "B",
                                 Slice::Make (pixelType,
                                              static_cast<void*>(bPtr),
@@ -945,7 +945,7 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
 
             if (nrgba == 4)
             {
-                auto aPtr = &basePtr[3*dt.itemsize()];
+                auto aPtr = &basePtr[3*cStride];
                 frameBuffer.insert (name_prefix + "A",
                                     Slice::Make (pixelType,
                                                  static_cast<void*>(aPtr),

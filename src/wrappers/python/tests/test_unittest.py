@@ -1119,26 +1119,68 @@ class TestUnittest(unittest.TestCase):
             os.remove(outfilename)
 
     def test_noncontiguous_channels(self):
-        # From issue #1929 of writing noncontiguous NumPy arrays
-        shape = (4, 4)
-        n_channels = 3
-        #n_channels = 100
+        # Non-contiguous numpy arrays must be written using their own strides
+        # (issue #1929).
 
-        channels_np = np.zeros((*shape, n_channels), dtype=np.float32)
-        channels_np += np.arange(n_channels)
+        h, w, n = 4, 6, 3
+        stack = np.arange(h * w * n, dtype=np.float32).reshape(h, w, n)
 
-        # This slice assignment creates noncontiguous arrays.
-        channels = {}
-        for i in range(n_channels):
-            channels[f"chan{i}"] = channels_np[:, :, i] 
+        # 2D channels sliced out of the last axis of one array
+        channels = {f"chan{i}": stack[:, :, i] for i in range(n)}
+        
+        # A transposed (Fortran-order) 2D view
+        channels["transposed"] = np.asfortranarray(stack[:, :, 0])
 
-        header = {"compression" : OpenEXR.RLE_COMPRESSION, "type" : OpenEXR.scanlineimage}
-        with OpenEXR.File(header, channels) as outfile:
-            outfile.write("tmp.exr")
+        header = {"compression": OpenEXR.RLE_COMPRESSION,
+                 "type": OpenEXR.scanlineimage}
 
-        with OpenEXR.File("tmp.exr") as infile:
-            chan1_np = infile.channels()["chan1"].pixels[:]
-            np.testing.assert_array_equal(channels_np[:, :, 1], chan1_np)
+        outfilename = mktemp_outfilename()
+        try:
+            # Copy the given dict because OpenEXR will modify it.
+            # The following assertions need the original channels dict.
+            with OpenEXR.File(header, dict(channels)) as outfile:
+                outfile.write(outfilename)
+
+            with OpenEXR.File(outfilename) as infile:
+                for name, pixels in channels.items():
+                    np.testing.assert_array_equal(
+                        infile.channels()[name].pixels, pixels, err_msg=name
+                    )
+        finally:
+            if os.path.isfile(outfilename):
+                os.remove(outfilename)
+
+    def test_noncontiguous_rgb_channels(self):
+        # The R, G, B (and A) components of a 3D array are found
+        # through the array's channel-axis stride, not the item size.
+        h, w = 4, 6
+        chw = np.arange(3 * h * w, dtype=np.float32).reshape(3, h, w)
+        every_other = np.arange(h * w * 6, dtype=np.float32).reshape(h, w, 6)
+        rgba = np.arange(h * w * 4, dtype=np.float32).reshape(h, w, 4)
+
+        arrays = {
+            "chw_transposed": chw.transpose(1, 2, 0),   # strides[2] = h*w*4
+            "strided_components": every_other[:, :, ::2],  # strides[2] = 8
+            "rgb_from_rgba": rgba[:, :, :3],
+            "rgba": rgba,
+        }
+
+        header = {"compression": OpenEXR.RLE_COMPRESSION,
+                "type": OpenEXR.scanlineimage}
+
+        for name, pixels in arrays.items():
+            key = "RGBA" if pixels.shape[2] == 4 else "RGB"
+            outfilename = mktemp_outfilename()
+            try:
+                with OpenEXR.File(header, {key: pixels}) as outfile:
+                    outfile.write(outfilename)
+
+                with OpenEXR.File(outfilename) as infile:
+                    np.testing.assert_array_equal(
+                        infile.channels()[key].pixels, pixels, err_msg=name)
+            finally:
+                if os.path.isfile(outfilename):
+                    os.remove(outfilename)
 
 if __name__ == '__main__':
     unittest.main()
