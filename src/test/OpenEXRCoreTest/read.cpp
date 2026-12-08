@@ -16,6 +16,7 @@
 #include <iostream>
 #include <memory>
 #include <vector>
+#include "testImageDir.h"
 
 static void
 err_cb (exr_const_context_t f, int code, const char* msg)
@@ -109,8 +110,7 @@ void
 testReadBadFiles (const std::string& tempdir)
 {
     exr_context_t f;
-    std::string   fn = ILM_IMF_TEST_IMAGEDIR;
-    fn += "invalid.exr";
+    std::string               fn    = testImagePath ("invalid.exr");
     exr_context_initializer_t cinit = EXR_DEFAULT_CONTEXT_INITIALIZER;
     cinit.error_handler_fn          = &err_cb;
 
@@ -126,8 +126,7 @@ void
 testReadMeta (const std::string& tempdir)
 {
     exr_context_t f;
-    std::string   fn = ILM_IMF_TEST_IMAGEDIR;
-    fn += "v1.7.test.1.exr";
+    std::string               fn    = testImagePath ("v1.7.test.1.exr");
     exr_context_initializer_t cinit = EXR_DEFAULT_CONTEXT_INITIALIZER;
     cinit.error_handler_fn          = &err_cb;
     exr_attribute_t* newattr;
@@ -213,8 +212,7 @@ void
 testOpenScans (const std::string& tempdir)
 {
     exr_context_t f;
-    std::string   fn = ILM_IMF_TEST_IMAGEDIR;
-    fn += "v1.7.test.1.exr";
+    std::string   fn = testImagePath ("v1.7.test.1.exr");
 
     exr_context_initializer_t cinit = EXR_DEFAULT_CONTEXT_INITIALIZER;
     cinit.error_handler_fn          = &err_cb;
@@ -222,13 +220,11 @@ testOpenScans (const std::string& tempdir)
     EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), &cinit));
     exr_finish (&f);
 
-    fn = ILM_IMF_TEST_IMAGEDIR;
-    fn += "v1.7.test.planar.exr";
+    fn = testImagePath ("v1.7.test.planar.exr");
     EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), &cinit));
     exr_finish (&f);
 
-    fn = ILM_IMF_TEST_IMAGEDIR;
-    fn += "v1.7.test.interleaved.exr";
+    fn = testImagePath ("v1.7.test.interleaved.exr");
     EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), &cinit));
     exr_finish (&f);
 }
@@ -237,16 +233,15 @@ void
 testOpenTiles (const std::string& tempdir)
 {
     exr_context_t             f;
-    std::string               fn    = ILM_IMF_TEST_IMAGEDIR;
+    std::string               fn;
     exr_context_initializer_t cinit = EXR_DEFAULT_CONTEXT_INITIALIZER;
     cinit.error_handler_fn          = &err_cb;
 
-    fn += "tiled.exr";
+    fn = testImagePath ("tiled.exr");
     EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), &cinit));
     exr_finish (&f);
 
-    fn = ILM_IMF_TEST_IMAGEDIR;
-    fn += "v1.7.test.tiled.exr";
+    fn = testImagePath ("v1.7.test.tiled.exr");
     EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), &cinit));
     exr_finish (&f);
 }
@@ -259,11 +254,11 @@ void
 testReadScans (const std::string& tempdir)
 {
     exr_context_t             f;
-    std::string               fn    = ILM_IMF_TEST_IMAGEDIR;
+    std::string               fn;
     exr_context_initializer_t cinit = EXR_DEFAULT_CONTEXT_INITIALIZER;
     cinit.error_handler_fn          = &err_cb;
 
-    fn += "v1.7.test.interleaved.exr";
+    fn = testImagePath ("v1.7.test.interleaved.exr");
     EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), &cinit));
 
     int32_t ccount;
@@ -407,11 +402,11 @@ void
 testReadTiles (const std::string& tempdir)
 {
     exr_context_t             f;
-    std::string               fn    = ILM_IMF_TEST_IMAGEDIR;
+    std::string               fn;
     exr_context_initializer_t cinit = EXR_DEFAULT_CONTEXT_INITIALIZER;
     cinit.error_handler_fn          = &err_cb;
 
-    fn += "v1.7.test.tiled.exr";
+    fn = testImagePath ("v1.7.test.tiled.exr");
     EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), &cinit));
 
     exr_storage_t ps;
@@ -588,11 +583,11 @@ void
 testReadUnpack (const std::string& tempdir)
 {
     exr_context_t             f;
-    std::string               fn    = ILM_IMF_TEST_IMAGEDIR;
+    std::string               fn;
     exr_context_initializer_t cinit = EXR_DEFAULT_CONTEXT_INITIALIZER;
     cinit.error_handler_fn          = &err_cb;
 
-    fn += "v1.7.test.tiled.exr";
+    fn = testImagePath ("v1.7.test.tiled.exr");
     EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), &cinit));
 
     exr_chunk_info_t cinfo;
