@@ -2472,6 +2472,8 @@ internal_exr_compute_tile_information (
             int64_t sx = calc_level_size (
                 dw.min.x, dw.max.x, l, EXR_GET_TILE_ROUND_MODE ((*tiledesc)));
             if (sx < 0 || sx > (int64_t) INT32_MAX)
+            {
+                ctxt->free_fn (levcntX);
                 return ctxt->print_error (
                     ctxt,
                     EXR_ERR_INVALID_ATTR,
@@ -2481,6 +2483,7 @@ internal_exr_compute_tile_information (
                     dw.max.x,
                     sx,
                     l);
+            }
             levcntX[l] = (int32_t) (((uint64_t) sx + tiledesc->x_size - 1) /
                                     tiledesc->x_size);
             levszX[l]  = (int32_t) sx;
@@ -2491,6 +2494,8 @@ internal_exr_compute_tile_information (
             int64_t sy = calc_level_size (
                 dw.min.y, dw.max.y, l, EXR_GET_TILE_ROUND_MODE ((*tiledesc)));
             if (sy < 0 || sy > (int64_t) INT32_MAX)
+            {
+                ctxt->free_fn (levcntX);
                 return ctxt->print_error (
                     ctxt,
                     EXR_ERR_INVALID_ATTR,
@@ -2500,6 +2505,7 @@ internal_exr_compute_tile_information (
                     dw.max.y,
                     sy,
                     l);
+            }
             levcntY[l] = (int32_t) (((uint64_t) sy + tiledesc->y_size - 1) /
                                     tiledesc->y_size);
             levszY[l]  = (int32_t) sy;
