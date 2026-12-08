@@ -23,10 +23,7 @@
 #endif
 
 #include "TestUtilFStream.h"
-
-#ifndef ILM_IMF_TEST_IMAGEDIR
-#    define ILM_IMF_TEST_IMAGEDIR
-#endif
+#include "testImageDir.h"
 
 using namespace OPENEXR_IMF_NAMESPACE;
 using namespace std;
@@ -128,7 +125,7 @@ testUtf8Filename (const std::string& tempDir)
     
     const std::string utf8Name (
         "openexr_isOpenExrFile_\xc3\xa9\xe6\x97\xa5_\xd1\x84.exr");
-    const fs::path src = fs::path (ILM_IMF_TEST_IMAGEDIR) / "comp_none.exr";
+    const fs::path src = testImagePath ("comp_none.exr");
 #if (defined(__cplusplus) && __cplusplus >= 202002L) \
     || (defined(_MSVC_LANG) && _MSVC_LANG >= 202004L)
     // C++20+: interpret UTF-8 bytes as char8_t.
@@ -182,14 +179,17 @@ testMagic (const std::string& tempDir)
     {
         cout << "Testing magic number" << endl;
 
-        testFile1 (ILM_IMF_TEST_IMAGEDIR "comp_none.exr", true);
-        testFile1 (ILM_IMF_TEST_IMAGEDIR "invalid.exr", false);
+        testFile1 (testImagePath ("comp_none.exr").c_str (), true);
+        testFile1 (testImagePath ("invalid.exr").c_str (), false);
 
-        testFile2 (ILM_IMF_TEST_IMAGEDIR "tiled.exr", true, true, true);
-        testFile2 (ILM_IMF_TEST_IMAGEDIR "comp_none.exr", true, true, false);
-        testFile2 (ILM_IMF_TEST_IMAGEDIR "invalid.exr", true, false, false);
+        testFile2 (testImagePath ("tiled.exr").c_str (), true, true, true);
+        testFile2 (testImagePath ("comp_none.exr").c_str (), true, true, false);
+        testFile2 (testImagePath ("invalid.exr").c_str (), true, false, false);
         testFile2 (
-            ILM_IMF_TEST_IMAGEDIR "does_not_exist.exr", false, false, false);
+            (testImageDir () + "does_not_exist.exr").c_str (),
+            false,
+            false,
+            false);
 
         testUtf8Filename (tempDir);
 

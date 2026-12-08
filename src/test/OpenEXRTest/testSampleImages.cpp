@@ -12,10 +12,7 @@
 #include "ImfRgbaFile.h"
 #include <assert.h>
 #include <stdio.h>
-
-#ifndef ILM_IMF_TEST_IMAGEDIR
-#    define ILM_IMF_TEST_IMAGEDIR
-#endif
+#include "testImageDir.h"
 
 using namespace OPENEXR_IMF_NAMESPACE;
 using namespace std;
@@ -110,11 +107,11 @@ testSampleImages (const std::string&)
     {
         cout << "Testing sample image files" << endl;
 
-        readImage (ILM_IMF_TEST_IMAGEDIR "comp_none.exr", 24988);
-        readImage (ILM_IMF_TEST_IMAGEDIR "comp_rle.exr", 24988);
-        readImage (ILM_IMF_TEST_IMAGEDIR "comp_zips.exr", 24988);
-        readImage (ILM_IMF_TEST_IMAGEDIR "comp_zip.exr", 24988);
-        readImage (ILM_IMF_TEST_IMAGEDIR "comp_piz.exr", 24988);
+        readImage (testImagePath ("comp_none.exr").c_str (), 24988);
+        readImage (testImagePath ("comp_rle.exr").c_str (), 24988);
+        readImage (testImagePath ("comp_zips.exr").c_str (), 24988);
+        readImage (testImagePath ("comp_zip.exr").c_str (), 24988);
+        readImage (testImagePath ("comp_piz.exr").c_str (), 24988);
 
         for (int i = 0; i < 5; i++)
         {
@@ -123,30 +120,30 @@ testSampleImages (const std::string&)
                 setGlobalThreadCount (i);
 
                 readImage (
-                    ILM_IMF_TEST_IMAGEDIR "lineOrder_increasing.exr", 46515);
+                    testImagePath ("lineOrder_increasing.exr").c_str (), 46515);
 
                 readImage (
-                    ILM_IMF_TEST_IMAGEDIR "lineOrder_decreasing.exr", 46515);
+                    testImagePath ("lineOrder_decreasing.exr").c_str (), 46515);
             }
         }
 
         compareImages (
-            ILM_IMF_TEST_IMAGEDIR "comp_b44.exr",
-            ILM_IMF_TEST_IMAGEDIR "comp_b44_piz.exr");
+            testImagePath ("comp_b44.exr").c_str (),
+            testImagePath ("comp_b44_piz.exr").c_str ());
 
         compareImages (
-            ILM_IMF_TEST_IMAGEDIR "comp_dwaa_v1.exr",
-            ILM_IMF_TEST_IMAGEDIR "comp_dwaa_piz.exr");
+            testImagePath ("comp_dwaa_v1.exr").c_str (),
+            testImagePath ("comp_dwaa_piz.exr").c_str ());
         compareImages (
-            ILM_IMF_TEST_IMAGEDIR "comp_dwaa_v2.exr",
-            ILM_IMF_TEST_IMAGEDIR "comp_dwaa_piz.exr");
+            testImagePath ("comp_dwaa_v2.exr").c_str (),
+            testImagePath ("comp_dwaa_piz.exr").c_str ());
 
         compareImages (
-            ILM_IMF_TEST_IMAGEDIR "comp_dwab_v1.exr",
-            ILM_IMF_TEST_IMAGEDIR "comp_dwab_piz.exr");
+            testImagePath ("comp_dwab_v1.exr").c_str (),
+            testImagePath ("comp_dwab_piz.exr").c_str ());
         compareImages (
-            ILM_IMF_TEST_IMAGEDIR "comp_dwab_v2.exr",
-            ILM_IMF_TEST_IMAGEDIR "comp_dwab_piz.exr");
+            testImagePath ("comp_dwab_v2.exr").c_str (),
+            testImagePath ("comp_dwab_piz.exr").c_str ());
 
         cout << "ok\n" << endl;
     }
