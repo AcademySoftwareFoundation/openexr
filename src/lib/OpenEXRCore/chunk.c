@@ -1826,6 +1826,9 @@ write_scan_chunk (
         ddata[0] = (int64_t) sample_data_size;
         ddata[1] = (int64_t) packed_size;
         ddata[2] = (int64_t) unpacked_size;
+
+        priv_from_native64 (ddata, 3);
+
         rv       = ctxt->do_write (
             ctxt, ddata, 3 * sizeof (uint64_t), &(ctxt->output_file_offset));
 
