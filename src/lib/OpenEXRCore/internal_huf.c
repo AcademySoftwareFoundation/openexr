@@ -1986,7 +1986,8 @@ internal_huf_decompress (
         uint64_t  nLeft = nCompressed - 20;
 
         hufClearDecTable (hdec);
-        hufUnpackEncTable (&ptr, &nLeft, im, iM, freq);
+        rv = hufUnpackEncTable (&ptr, &nLeft, im, iM, freq);
+        if (rv != EXR_ERR_SUCCESS) return rv;
 
         if (nBits > 8 * nLeft) return EXR_ERR_CORRUPT_CHUNK;
 
