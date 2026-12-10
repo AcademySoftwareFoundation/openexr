@@ -1,10 +1,34 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) Contributors to the OpenEXR Project.
 
-load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@cmake_configure_file//:cmake_configure_file.bzl", "cmake_configure_file")
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//purl:purl.bzl", "purl")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_cc//cc:defs.bzl", "cc_library")
+
+package(default_package_metadata = [":package_metadata"])
+
+exports_files(["LICENSE.md"])
+
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:BSD-3-Clause",
+    text = "LICENSE.md",
+    visibility = ["//visibility:public"],
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = purl.bazel(
+        module_name(),
+        module_version(),
+    ),
+    visibility = ["//visibility:public"],
+)
 
 config_setting(
     name = "windows",
@@ -27,79 +51,112 @@ filegroup(
     visibility = ["//website:__pkg__"],
 )
 
-expand_template(
+_VERSION_PARTS = module_version().split(".")
+
+_VERSION = ".".join(_VERSION_PARTS[:3])
+
+_VERSION_API = "_".join(_VERSION_PARTS[:2])
+
+_SOVERSION = "99"
+
+_RELEASE_TYPE = "-dev"
+
+cmake_configure_file(
     name = "IexConfig",
+    src = "cmake/IexConfig.h.in",
     out = "src/lib/Iex/IexConfig.h",
-    substitutions = {
-        "@IEX_INTERNAL_NAMESPACE@": "Iex_3_4",
-        "@IEX_NAMESPACE_CUSTOM@": "0",
-        "@IEX_NAMESPACE@": "Iex",
-    },
-    template = "cmake/IexConfig.h.in",
+    defines = [
+        "IEX_INTERNAL_NAMESPACE=Iex_" + _VERSION_API,
+        "IEX_NAMESPACE_CUSTOM=0",
+        "IEX_NAMESPACE=Iex",
+    ],
+    strict = True,
 )
 
-expand_template(
+cmake_configure_file(
     name = "IexConfigInternal",
+    src = "cmake/IexConfigInternal.h.in",
     out = "src/lib/Iex/IexConfigInternal.h",
-    substitutions = {
-        "#cmakedefine HAVE_UCONTEXT_H 1": "/* #undef HAVE_UCONTEXT_H */",
-        "#cmakedefine IEX_HAVE_CONTROL_REGISTER_SUPPORT 1": "/* #undef IEX_HAVE_CONTROL_REGISTER_SUPPORT */",
-        "#cmakedefine IEX_HAVE_SIGCONTEXT_CONTROL_REGISTER_SUPPORT 1": "/* #undef IEX_HAVE_SIGCONTEXT_CONTROL_REGISTER_SUPPORT */",
-    },
-    template = "cmake/IexConfigInternal.h.in",
+    strict = True,
+    undefines = [
+        "HAVE_UCONTEXT_H",
+        "IEX_HAVE_CONTROL_REGISTER_SUPPORT",
+        "IEX_HAVE_SIGCONTEXT_CONTROL_REGISTER_SUPPORT",
+    ],
 )
 
-expand_template(
+cmake_configure_file(
     name = "IlmThreadConfig",
+    src = "cmake/IlmThreadConfig.h.in",
     out = "src/lib/IlmThread/IlmThreadConfig.h",
-    substitutions = {
-        "@ILMTHREAD_INTERNAL_NAMESPACE@": "IlmThread_3_4",
-        "@ILMTHREAD_NAMESPACE_CUSTOM@": "0",
-        "@ILMTHREAD_NAMESPACE@": "IlmThread",
-        "#cmakedefine01 ILMTHREAD_HAVE_POSIX_SEMAPHORES": "#define ILMTHREAD_HAVE_POSIX_SEMAPHORES 0",
-        "#cmakedefine01 ILMTHREAD_THREADING_ENABLED": "#define ILMTHREAD_THREADING_ENABLED 1",
-        "#cmakedefine01 ILMTHREAD_USE_TBB": "#define ILMTHREAD_USE_TBB 0",
-    },
-    template = "cmake/IlmThreadConfig.h.in",
+    defines = [
+        "ILMTHREAD_INTERNAL_NAMESPACE=IlmThread_" + _VERSION_API,
+        "ILMTHREAD_NAMESPACE_CUSTOM=0",
+        "ILMTHREAD_NAMESPACE=IlmThread",
+        "ILMTHREAD_THREADING_ENABLED",
+    ],
+    strict = True,
+    undefines = [
+        "ILMTHREAD_HAVE_POSIX_SEMAPHORES",
+        "ILMTHREAD_USE_TBB",
+    ],
 )
 
-expand_template(
+cmake_configure_file(
     name = "OpenEXRConfig",
+    src = "cmake/OpenEXRConfig.h.in",
     out = "src/lib/OpenEXR/OpenEXRConfig.h",
-    substitutions = {
-        "@OPENEXR_IMF_NAMESPACE@": "Imf",
-        "@OPENEXR_INTERNAL_IMF_NAMESPACE@": "Imf_3_4",
-        "@OPENEXR_LIB_VERSION@": "3.4.0",
-        "@OPENEXR_NAMESPACE_CUSTOM@": "3.4.0",
-        "@OPENEXR_PACKAGE_NAME@": "OpenEXR 3.4.0",
-        "@OPENEXR_VERSION_EXTRA@": "",
-        "@OPENEXR_VERSION@": "3.4.0",
-        "@OPENEXR_VERSION_MAJOR@": "3",
-        "@OPENEXR_VERSION_MINOR@": "4",
-        "@OPENEXR_VERSION_PATCH@": "0",
-        "#cmakedefine OPENEXR_ENABLE_API_VISIBILITY": "#define OPENEXR_ENABLE_API_VISIBILITY",
-        "#cmakedefine OPENEXR_CORE_FUNCTIONS_EMBEDDED": "/* #undef OPENEXR_CORE_FUNCTIONS_EMBEDDED */",
-        "#cmakedefine OPENEXR_HAVE_LARGE_STACK 1": "/* #undef OPENEXR_HAVE_LARGE_STACK */",
-    },
-    template = "cmake/OpenEXRConfig.h.in",
+    defines = [
+        "OPENEXR_IMF_NAMESPACE=Imf",
+        "OPENEXR_INTERNAL_IMF_NAMESPACE=Imf_" + _VERSION_API,
+        "OPENEXR_LIB_SOVERSION=" + _SOVERSION,
+        "OPENEXR_LIB_VERSION=" + _SOVERSION + "." + _VERSION,
+        "OPENEXR_NAMESPACE_CUSTOM=0",
+        "OPENEXR_PACKAGE_NAME=OpenEXR " + _VERSION + _RELEASE_TYPE,
+        "OPENEXR_VERSION_RELEASE_TYPE=" + _RELEASE_TYPE,
+        "OPENEXR_VERSION=" + _VERSION,
+        "OPENEXR_VERSION_MAJOR=" + _VERSION_PARTS[0],
+        "OPENEXR_VERSION_MINOR=" + _VERSION_PARTS[1],
+        "OPENEXR_VERSION_PATCH=" + _VERSION_PARTS[2],
+        # Keep in sync with the dependency versions in MODULE.bazel
+        "Imath_SOVERSION=30",
+        "Imath_VERSION_MAJOR=3",
+        "Imath_VERSION_MINOR=2",
+        "Imath_VERSION_PATCH=3",
+        "deflate_VERSION_MAJOR=1",
+        "deflate_VERSION_MINOR=26",
+        "openjph_VERSION_MAJOR=0",
+        "openjph_VERSION_MINOR=33",
+        "openjph_VERSION_PATCH=0",
+        "zstd_VERSION_MAJOR=1",
+        "zstd_VERSION_MINOR=6",
+        "zstd_VERSION_PATCH=0",
+        "OPENEXR_ENABLE_API_VISIBILITY",
+    ],
+    strict = True,
+    undefines = [
+        "OPENEXR_CORE_FUNCTIONS_EMBEDDED",
+        "OPENEXR_HAVE_LARGE_STACK",
+    ],
 )
 
-expand_template(
+cmake_configure_file(
     name = "OpenEXRConfigInternal",
+    src = "cmake/OpenEXRConfigInternal.h.in",
     out = "src/lib/OpenEXR/OpenEXRConfigInternal.h",
-    substitutions = {
-        "#cmakedefine OPENEXR_USE_INTERNAL_DEFLATE 1": "#define OPENEXR_USE_INTERNAL_DEFLATE 0",
-        "#cmakedefine OPENEXR_USE_INTERNAL_ZSTD 1": "#define OPENEXR_USE_INTERNAL_ZSTD 0",
-        "#cmakedefine OPENEXR_USE_INTERNAL_IMATH 1": "#define OPENEXR_USE_INTERNAL_IMATH 0",
-        "#cmakedefine OPENEXR_USE_INTERNAL_OPENJPH 1": "#define OPENEXR_USE_INTERNAL_OPENJPH 0",
-        "#cmakedefine OPENEXR_IMF_HAVE_COMPLETE_IOMANIP 1": "#define OPENEXR_IMF_HAVE_COMPLETE_IOMANIP 1",
-        "#cmakedefine OPENEXR_IMF_HAVE_DARWIN 1": "/* #undef OPENEXR_IMF_HAVE_DARWIN */",
-        "#cmakedefine OPENEXR_IMF_HAVE_GCC_INLINE_ASM_AVX 1": "/* #undef OPENEXR_IMF_HAVE_GCC_INLINE_ASM_AVX */",
-        "#cmakedefine OPENEXR_IMF_HAVE_LINUX_PROCFS 1": "/* #undef OPENEXR_IMF_HAVE_LINUX_PROCFS */",
-        "#cmakedefine OPENEXR_IMF_HAVE_SYSCONF_NPROCESSORS_ONLN 1": "/* #undef OPENEXR_IMF_HAVE_SYSCONF_NPROCESSORS_ONLN */",
-        "#cmakedefine OPENEXR_MISSING_ARM_VLD1 0": "/* #undef OPENEXR_MISSING_ARM_VLD1 */",
-    },
-    template = "cmake/OpenEXRConfigInternal.h.in",
+    defines = ["OPENEXR_IMF_HAVE_COMPLETE_IOMANIP"],
+    strict = True,
+    undefines = [
+        "OPENEXR_USE_INTERNAL_DEFLATE",
+        "OPENEXR_USE_INTERNAL_ZSTD",
+        "OPENEXR_USE_INTERNAL_IMATH",
+        "OPENEXR_USE_INTERNAL_OPENJPH",
+        "OPENEXR_IMF_HAVE_DARWIN",
+        "OPENEXR_IMF_HAVE_GCC_INLINE_ASM_AVX",
+        "OPENEXR_IMF_HAVE_LINUX_PROCFS",
+        "OPENEXR_IMF_HAVE_SYSCONF_NPROCESSORS_ONLN",
+        "OPENEXR_MISSING_ARM_VLD1",
+    ],
 )
 
 cc_library(

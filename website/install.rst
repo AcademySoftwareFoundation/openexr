@@ -40,6 +40,13 @@ To install via ``apt-get`` on Ubuntu:
     % sudo apt-get update
     % sudo apt-get install openexr
 
+To install via ``zypper`` on SLES/openSUSE:
+
+.. code-block::
+
+    % sudo zypper refresh
+    % sudo zypper install openexr
+
 macOS
 =====
 
@@ -451,8 +458,8 @@ Building the Website
 
 The `https://openexr.com <https://openexr.com>`_ website is generated
 via `Sphinx <https://www.sphinx-doc.org>`_ with the `Breathe
-<https://breathe.readthedocs.io>`_ extension, using the `sphinx-press-theme
-<https://pypi.org/project/sphinx-press-theme>`_, and is hosted by
+<https://breathe.readthedocs.io>`_ extension, using the `PyData Sphinx
+Theme <https://pydata-sphinx-theme.readthedocs.io>`_, and is hosted by
 `readthedocs <https://readthedocs.org/projects/openexr>`_. The website
 source is in `restructured text
 <https://www.sphinx-doc.org/en/master/usage/restructuredtext/basics.html>`_
@@ -462,18 +469,29 @@ To build the website locally from the source ``.rst`` files, set the
 CMake option ``BUILD_WEBSITE=ON``. This adds the ``website`` CMake
 target. Generation is off by default.
 
-Building the website requires that ``sphinx``, ``breathe``, and
-``doxygen`` are installed. It further requires the `sphinx-press-theme
-<https://pypi.org/project/sphinx-press-theme>`_. Complete dependencies
-are described in the `requirements.txt
-<https://github.com/AcademySoftwareFoundation/imath/blob/main/website/requirements.txt>`_
-file.
+Building the website requires ``doxygen`` and the Python packages
+listed in the `requirements.txt
+<https://github.com/AcademySoftwareFoundation/openexr/blob/main/website/requirements.txt>`_
+file, which include ``sphinx``, ``breathe``, ``pydata-sphinx-theme``,
+``sphinx-design``, and ``sphinx-copybutton``.
 
 On Debian/Ubuntu Linux:
 
 .. code-block::
 
-    % apt-get install doxygen python3-sphinx
+    % apt-get install doxygen
+    % pip3 install -r website/requirements.txt
+
+    % mkdir _build
+    % cd _build
+    % cmake .. -DBUILD_WEBSITE=ON
+    % cmake --build . --target website
+
+On openSUSE Linux:
+
+.. code-block::
+
+    % zypper install doxygen python313-Sphinx
     % pip3 install breathe
     % pip3 install sphinx_press_theme
 
@@ -883,3 +901,35 @@ initial generation:
 
     % cmake -G “Ninja” ..
 
+Bazel
+=====
+
+OpenEXR can also be built via `Bazel <https://bazel.build>`_:
+
+.. code-block:: bash
+
+    bazel build //:OpenEXR
+
+Run a tool with ``bazel run``. Put ``--`` before the tool's arguments, for example:
+
+.. code-block:: bash
+
+    bazel run //:exrheader -- image.exr
+    bazel run //:exrinfo -- image.exr
+
+Replace the target name with another tool, such as ``exrmaketiled``,
+``exrmetrics``, ``exrmakepreview``, ``exrmultiview``, ``exrmultipart``,
+``exrcheck``, ``exrmanifest``, ``exr2aces``, ``exrenvmap``, or
+``exrstdattr``.
+
+Build the website documentation with:
+
+.. code-block:: bash
+
+    bazel build //website:docs
+
+To serve the generated documentation locally, run:
+
+.. code-block:: bash
+
+    bazel run //website:docs.serve
