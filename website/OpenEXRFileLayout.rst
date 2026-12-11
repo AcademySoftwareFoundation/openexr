@@ -657,7 +657,7 @@ The layout of each chunk is as follows:
 ``chunk data``
 ============================================== =
 
-The ``part number`` (of type ``unsigned long``) is only present in
+The ``part number`` (of type ``int``) is only present in
 multi-part files. It indicates which part this chunk belongs to. 0
 indicates the chunk belongs to the part defined by the first header and
 the first chunk offset table. The part number is omitted if the
@@ -724,6 +724,10 @@ per block depends on how the pixel data are compressed:
      - 256
    * - ``HTJ2K32_COMPRESSION``
      - 32
+   * - ``LJ2K_COMPRESSION``
+     - 256
+   * - ``ZSTD_COMPRESSION``
+     - 1
 
 Each scan line block has a y coordinate of type ``int``. The block's y
 coordinate is equal to the pixel space y coordinate of the top scan line
@@ -965,6 +969,8 @@ The OpenEXR library predefines the following attribute types:
    |                    | * ``DWAB_COMPRESSION`` = 9                                      |
    |                    | * ``HTJ2K256_COMPRESSION`` = 10                                 |
    |                    | * ``HTJ2K32_COMPRESSION`` = 11                                  |
+   |                    | * ``LJ2K_COMPRESSION`` = 12                                     |
+   |                    | * ``ZSTD_COMPRESSION`` = 13                                     |
    |                    |                                                                 |
    +--------------------+-----------------------------------------------------------------+
    | ``double``         | ``double``                                                      |
