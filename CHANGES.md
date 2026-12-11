@@ -9,6 +9,7 @@
 * [Version 3.5.2](#version-352-october-2-2026) October 2, 2026
 * [Version 3.5.1](#version-351-september-25-2026) September 25, 2026
 * [Version 3.5.0](#version-350-september-21-2026) September 21, 2026
+* [Version 3.4.20](#version-3420-december-12-2026) December 12, 2026
 * [Version 3.4.19](#version-3419-november-22-2026) November 22, 2026
 * [Version 3.4.18](#version-3418-november-7-2026) November 7, 2026
 * [Version 3.4.17](#version-3417-october-30-2026) October 30 2026
@@ -922,6 +923,21 @@ This release addresses the following security vulnerabilities:
   Bump openjph from 0.25.2 to 0.25.3 (by @app/dependabot)
 * [2179](https://github.com/AcademySoftwareFoundation/openexr/pull/2179)
   Bump readthedocs/actions from 1.2 to 1.5 (by @app/dependabot)
+
+## Version 3.4.20 (December 12, 2026)
+
+### Merged Pull Requests
+
+
+### Merged Documentation Pull Requests
+
+* [2896](https://github.com/AcademySoftwareFoundation/openexr/pull/2896)
+  Add CVE-2026-133466 to 3.5.3 and 3.4.19 notes (by @cary-ilm/Cary Phillips)
+
+### Merged Workflow Pull Requests
+
+* [2881](https://github.com/AcademySoftwareFoundation/openexr/pull/2881)
+  ci: run oss-fuzz only on main (by @cary-ilm/Cary Phillips)
 
 ## Version 3.4.19 (November 22, 2026)
 
