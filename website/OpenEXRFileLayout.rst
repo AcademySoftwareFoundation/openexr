@@ -244,65 +244,70 @@ Version Field
 The version field, of type ``int``, is the four-byte group following the
 magic number, and it is treated as two separate bit fields.
 
-+---------------------+-------------------------------------------------------------------------------------------------------------------------+
-| Byte/bit position   | Description and notes                                                                                                   |
-+=====================+=========================================================================================================================+
-| first byte          | The 8 least significant bits, they                                                                                      |
-| (bits 0 through 7)  | contain the file format version number.                                                                                 |
-|                     |                                                                                                                         |
-|                     | The current OpenEXR version number is version 2.                                                                        |
-+---------------------+---------------------------------------+---------------------------------------------------------------------------------+
-| second, third and   | The 24 most significant bits, these are treated as a set of boolean flags.                                              |
-| fourth bytes (bits  |                                                                                                                         |
-| 8 through 31)       +-----------------------------+---------------------------------------+---------------------------------------------------+
-|                     | Bit 9 (the single tile bit) | Indicates that this is a single-part  | If bit 9 is 1:                                    |
-|                     | bit mask: 0x200             | file which is in tiled format.        | * this is a regular single-part image and the     |
-|                     |                             |                                       | pixels are stored as tiles, and                   |
-|                     |                             |                                       | * bits 11 and 12 must be 0.                       |
-|                     |                             |                                       |                                                   |
-|                     |                             |                                       | If bit 9 is 0, and bits 11 and 12 are also 0:     |
-|                     |                             |                                       | the data is stored as regular single-part scan    |
-|                     |                             |                                       | line file.                                        |
-|                     |                             |                                       |                                                   |
-|                     |                             |                                       | This bit is for backwards compatibility with      |
-|                     |                             |                                       | older libraries: it is only set when there is     |
-|                     |                             |                                       | one "normal" tiled image in the file.             |
-|                     +-----------------------------+---------------------------------------+---------------------------------------------------+
-|                     | Bit 10 (the long name bit)  | Indicates whether the file contains   |                                                   |
-|                     | bit mask: 0x400             | “long names”.                         |                                                   |
-|                     |                             |                                       | If bit 10 is 1, the maximum length is 255 bytes.  |
-|                     |                             |                                       |                                                   |
-|                     |                             |                                       | If bit 10 is 0, the maximum length of attribute   |
-|                     |                             |                                       | names, attribute type names and channel names     |
-|                     |                             |                                       | is 31 bytes.                                      |
-|                     +-----------------------------+---------------------------------------+---------------------------------------------------+
-|                     | Bit 11 (the non-image bit)  | Indicates whether the file contains   | If bit 11 is 1, there is at least one             |
-|                     | bit mask: 0x800             | any “non-image parts” (deep data).    | part which is not a regular scan line             |
-|                     |                             |                                       | image or regular tiled image (that is, it         |
-|                     |                             |                                       | is a deep format).                                |
-|                     |                             |                                       |                                                   |
-|                     |                             |                                       | If bit 11 is 0, all parts are entirely            |
-|                     |                             |                                       | single or multiple scan line or tiled images.     |
-|                     |                             |                                       |                                                   |
-|                     |                             |                                       | New in 2.0.                                       |
-|                     +-----------------------------+---------------------------------------+---------------------------------------------------+
-|                     | Bit 12 (the multipart bit)  | Indicates the file is a               | If bit 12 is 1:                                   |
-|                     | bit mask: 0x1000            | multi-part file.                      | * the file does not contain exactly 1             |
-|                     |                             |                                       | part and the 'end of header' byte                 |
-|                     |                             |                                       | must be included at the end of each               |
-|                     |                             |                                       | header part, and                                  |
-|                     |                             |                                       | * the part number fields must be added            |
-|                     |                             |                                       | to the chunks.                                    |
-|                     |                             |                                       |                                                   |
-|                     |                             |                                       | If bit 12 is 0, this is not a multi-part          |
-|                     |                             |                                       | file and the 'end of header' byte and             |
-|                     |                             |                                       | part number fields in chunks must                 |
-|                     |                             |                                       | be omitted.                                       |
-|                     |                             |                                       |                                                   |
-|                     |                             |                                       | New in 2.0.                                       |
-|                     +-----------------------------+---------------------------------------+---------------------------------------------------+
-|                     | The remaining 19 flags in the version field are currently unused and should be set to 0.                                |
-+---------------------+-------------------------------------------------------------------------------------------------------------------------+
+.. table::
+   :align: left
+
+   +---------------------+-------------------------------------------------------------------------------------------------------------------------+
+   | Byte/bit position   | Description and notes                                                                                                   |
+   +=====================+=========================================================================================================================+
+   | first byte          | The 8 least significant bits, they                                                                                      |
+   | (bits 0 through 7)  | contain the file format version number.                                                                                 |
+   |                     |                                                                                                                         |
+   |                     | The current OpenEXR version number is version 2.                                                                        |
+   +---------------------+---------------------------------------+---------------------------------------------------------------------------------+
+   | second, third and   | The 24 most significant bits, these are treated as a set of boolean flags.                                              |
+   | fourth bytes (bits  |                                                                                                                         |
+   | 8 through 31)       +-----------------------------+---------------------------------------+---------------------------------------------------+
+   |                     | Bit 9 (the single tile bit) | Indicates that this is a single-part  | If bit 9 is 1:                                    |
+   |                     | bit mask: 0x200             | file which is in tiled format.        |                                                   |
+   |                     |                             |                                       | * this is a regular single-part image and the     |
+   |                     |                             |                                       |   pixels are stored as tiles, and                 |
+   |                     |                             |                                       | * bits 11 and 12 must be 0.                       |
+   |                     |                             |                                       |                                                   |
+   |                     |                             |                                       | If bit 9 is 0, and bits 11 and 12 are also 0:     |
+   |                     |                             |                                       | the data is stored as regular single-part scan    |
+   |                     |                             |                                       | line file.                                        |
+   |                     |                             |                                       |                                                   |
+   |                     |                             |                                       | This bit is for backwards compatibility with      |
+   |                     |                             |                                       | older libraries: it is only set when there is     |
+   |                     |                             |                                       | one "normal" tiled image in the file.             |
+   |                     +-----------------------------+---------------------------------------+---------------------------------------------------+
+   |                     | Bit 10 (the long name bit)  | Indicates whether the file contains   |                                                   |
+   |                     | bit mask: 0x400             | “long names”.                         |                                                   |
+   |                     |                             |                                       | If bit 10 is 1, the maximum length is 255 bytes.  |
+   |                     |                             |                                       |                                                   |
+   |                     |                             |                                       | If bit 10 is 0, the maximum length of attribute   |
+   |                     |                             |                                       | names, attribute type names and channel names     |
+   |                     |                             |                                       | is 31 bytes.                                      |
+   |                     +-----------------------------+---------------------------------------+---------------------------------------------------+
+   |                     | Bit 11 (the non-image bit)  | Indicates whether the file contains   | If bit 11 is 1, there is at least one             |
+   |                     | bit mask: 0x800             | any “non-image parts” (deep data).    | part which is not a regular scan line             |
+   |                     |                             |                                       | image or regular tiled image (that is, it         |
+   |                     |                             |                                       | is a deep format).                                |
+   |                     |                             |                                       |                                                   |
+   |                     |                             |                                       | If bit 11 is 0, all parts are entirely            |
+   |                     |                             |                                       | single or multiple scan line or tiled images.     |
+   |                     |                             |                                       |                                                   |
+   |                     |                             |                                       | New in 2.0.                                       |
+   |                     +-----------------------------+---------------------------------------+---------------------------------------------------+
+   |                     | Bit 12 (the multipart bit)  | Indicates the file is a               | If bit 12 is 1:                                   |
+   |                     | bit mask: 0x1000            | multi-part file.                      |                                                   |
+   |                     |                             |                                       | * the file does not contain exactly 1             |
+   |                     |                             |                                       |   part and the 'end of header' byte               |
+   |                     |                             |                                       |   must be included at the end of each             |
+   |                     |                             |                                       |   header part, and                                |
+   |                     |                             |                                       | * the part number fields must be added            |
+   |                     |                             |                                       |   to the chunks.                                  |
+   |                     |                             |                                       |                                                   |
+   |                     |                             |                                       | If bit 12 is 0, this is not a multi-part          |
+   |                     |                             |                                       | file and the 'end of header' byte and             |
+   |                     |                             |                                       | part number fields in chunks must                 |
+   |                     |                             |                                       | be omitted.                                       |
+   |                     |                             |                                       |                                                   |
+   |                     |                             |                                       | New in 2.0.                                       |
+   |                     +-----------------------------+---------------------------------------+---------------------------------------------------+
+   |                     | The remaining 19 flags in the version field are currently unused and should be set to 0.                                |
+   +---------------------+-------------------------------------------------------------------------------------------------------------------------+
 
 Version field, valid values
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -919,9 +924,9 @@ The OpenEXR library predefines the following attribute types:
    |                    | ``hintLength`` | ``unsigned int``                               |
    |                    +----------------+------------------------------------------------+
    |                    | ``typeHint``   | A sequence of chars of length ``hintLength``.  |
-   |                    +-----------------------------------------------------------------+
-   |                    | The bytes payload follows and can be up to INT32_MAX bytes in   |
-   |                    | length.                                                         |
+   |                    +----------------+------------------------------------------------+
+   |                    | The bytes payload follows and can be up to ``INT32_MAX`` bytes  |
+   |                    | in length.                                                      |
    +--------------------+-----------------------------------------------------------------+
    | ``chlist``         | A sequence of channels followed by a null byte (``0x00``).      |
    |                    | Channel layout:                                                 |
