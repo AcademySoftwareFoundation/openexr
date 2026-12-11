@@ -210,7 +210,7 @@ public:
                                            int dw_offset, int channel_offset,
                                            Array2D<unsigned int>& sampleCount,
                                            std::vector<std::shared_ptr<Array2DVoidPtr>>& slice_datas,
-                                           std::vector<py::array>& pixel_arrays) const;
+                                           const std::vector<py::object>& pixel_objects) const;
 };
     
 class PyPreviewImage

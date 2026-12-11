@@ -1058,28 +1058,75 @@ PyChannel::setSliceDataPtr(Array2DVoidPtr& sliceData,const py::array& a, size_t 
     }
 }
 
-int
-get_deep_nrgba(const py::array& pixels)
+//
+// Collect a deep channel's sample arrays in C order, copying the ones
+// that aren't already. Unlike the flat channels, the deep writes have
+// no stride to pass through: the object array is indexed as
+// y * width + x through its raw data pointer, and the samples are read
+// with a single sampleStride for every pixel, so any layout other than
+// C order has to be copied here. The copies are kept alive in
+// pixelArrays until the pixels are written, and this runs once per
+// channel, so the R, G, B and A slices share them.
+//
+
+std::vector<py::object>
+deepPixelObjects(const py::array& pixels, std::vector<py::array>& pixelArrays)
 {
     auto objects = cContiguousArray(pixels);
-    const py::object* pixel_objects = static_cast<const py::object*>(objects.data());
+    auto pixel_objects = static_cast<const py::object*>(objects.data());
 
-    size_t height = pixels.shape(0);
-    size_t width = pixels.shape(1);
-    for (size_t y = 0; y<height; y++)
-        for (size_t x = 0; x<width; x++)
+    size_t count = static_cast<size_t>(objects.size());
+
+    std::vector<py::object> deep_pixels;
+    deep_pixels.reserve(count);
+
+    for (size_t i = 0; i<count; i++)
+    {
+        py::object object = pixel_objects[i];
+
+        if (py::isinstance<py::array>(object))
         {
-            auto i = y * width + x;
-            if (py::isinstance<py::array>(pixel_objects[i]))
+            auto a = cContiguousArray(object);
+            if (!a.is(object))
             {
-                auto a = py::cast<const py::array>(pixel_objects[i]);
-                if (a.ndim() == 2)
-                    return a.shape(1);
-                return 0;
+                pixelArrays.push_back(a);
+                object = a;
             }
         }
 
+        deep_pixels.push_back(object);
+    }
+
+    return deep_pixels;
+}
+
+int
+get_deep_nrgba(const py::object* pixel_objects, size_t count)
+{
+    for (size_t i = 0; i<count; i++)
+        if (py::isinstance<py::array>(pixel_objects[i]))
+        {
+            auto a = py::cast<const py::array>(pixel_objects[i]);
+            if (a.ndim() == 2)
+                return a.shape(1);
+            return 0;
+        }
+
     return 0;
+}
+
+int
+get_deep_nrgba(const py::array& pixels)
+{
+    //
+    // The object array is indexed through its raw data pointer, so it
+    // has to be in C order; cContiguousArray() returns the array
+    // itself if it already is.
+    //
+
+    auto objects = cContiguousArray(pixels);
+    return get_deep_nrgba(static_cast<const py::object*>(objects.data()),
+                          static_cast<size_t>(objects.size()));
 }
     
 void
@@ -1087,29 +1134,24 @@ PyChannel::insertDeepSlice(DeepFrameBuffer& frameBuffer, const std::string& slic
                            size_t height, size_t width, int nrgba, int dw_offset, int channel_offset,
                            Array2D<unsigned int>& sampleCount,
                            std::vector<std::shared_ptr<Array2DVoidPtr>>& sliceDatas,
-                           std::vector<py::array>& pixelArrays) const
+                           const std::vector<py::object>& pixel_objects) const
 {
     Array2DVoidPtr* sliceDataPtr = new Array2DVoidPtr(height, width);
     Array2DVoidPtr& sliceData(*sliceDataPtr);
     sliceDatas.push_back(std::shared_ptr<Array2DVoidPtr>(sliceDataPtr));
-
-    auto objects = cContiguousArray(pixels);
-    auto pixel_objects = static_cast<const py::object*>(objects.data());
 
     for (size_t y=0; y<height; y++)
         for (size_t x=0; x<width; x++)
         {
             int i = y * width + x;
                 
-            auto object = pixel_objects[i];
+            auto& object = pixel_objects[i];
             if (object.is(py::none()))
                 continue;
             
             if (py::isinstance<py::array>(object))
             {
-                auto a = cContiguousArray(object);
-                if (!a.is(object))
-                    pixelArrays.push_back(a);
+                auto a = object.cast<py::array>();
                 if (sampleCount[y][x] == 0)
                     sampleCount[y][x] = a.shape(0);
                 else if (sampleCount[y][x] != a.shape(0))
@@ -1220,21 +1262,23 @@ PyPart::writeDeepPixels(MultiPartOutputFile& outfile, const Box2i& dw) const
             throw std::runtime_error("Expected deep pixel array with dtype 'O'");
 
         C._type = NUM_PIXELTYPES;
-        
-        int nrgba = get_deep_nrgba(C.pixels);
+
+        auto pixel_objects = deepPixelObjects(C.pixels, pixelArrays);
+
+        int nrgba = get_deep_nrgba(pixel_objects.data(), pixel_objects.size());
         if (nrgba == 0)
-            C.insertDeepSlice(frameBuffer, C.name, height, width, nrgba, dw_offset, 0, sampleCount, sliceDatas, pixelArrays);
+            C.insertDeepSlice(frameBuffer, C.name, height, width, nrgba, dw_offset, 0, sampleCount, sliceDatas, pixel_objects);
         else
         {
             std::string name_prefix = "";
             if (C.name != "RGB" && C.name != "RGBA")
                 name_prefix = C.name + ".";
 
-            C.insertDeepSlice(frameBuffer, name_prefix+"R", height, width, nrgba, dw_offset, 0, sampleCount, sliceDatas, pixelArrays);
-            C.insertDeepSlice(frameBuffer, name_prefix+"G", height, width, nrgba, dw_offset, 1, sampleCount, sliceDatas, pixelArrays);
-            C.insertDeepSlice(frameBuffer, name_prefix+"B", height, width, nrgba, dw_offset, 2, sampleCount, sliceDatas, pixelArrays);
+            C.insertDeepSlice(frameBuffer, name_prefix+"R", height, width, nrgba, dw_offset, 0, sampleCount, sliceDatas, pixel_objects);
+            C.insertDeepSlice(frameBuffer, name_prefix+"G", height, width, nrgba, dw_offset, 1, sampleCount, sliceDatas, pixel_objects);
+            C.insertDeepSlice(frameBuffer, name_prefix+"B", height, width, nrgba, dw_offset, 2, sampleCount, sliceDatas, pixel_objects);
             if (nrgba == 4)
-                C.insertDeepSlice(frameBuffer, name_prefix+"A", height, width, nrgba, dw_offset, 3, sampleCount, sliceDatas, pixelArrays);
+                C.insertDeepSlice(frameBuffer, name_prefix+"A", height, width, nrgba, dw_offset, 3, sampleCount, sliceDatas, pixel_objects);
         }
     }
 
