@@ -3,6 +3,7 @@
 
 # OpenEXR Release Notes
 
+* [Version 3.5.6](#version-356-december-12-2026) December 12, 2026
 * [Version 3.5.5](#version-355-november-22-2026) November 22, 2026
 * [Version 3.5.4](#version-354-november-11-2026) November 11, 2026
 * [Version 3.5.3](#version-353-october-30-2026) October 30, 2026
@@ -125,6 +126,51 @@
 * [Version 1.0.2](#version-102)
 * [Version 1.0.1](#version-101)
 * [Version 1.0](#version-10)
+
+## Version 3.5.6 (December 12, 2026)
+
+### Merged Pull Requests
+
+* [2911](https://github.com/AcademySoftwareFoundation/openexr/pull/2911)
+  Release the Python GIL while opening EXR inputs (by @hutchinson/dan)
+* [2903](https://github.com/AcademySoftwareFoundation/openexr/pull/2903)
+  Avoid memcpy from NULL entries when adding the first attribute (by @cary-ilm/Cary Phillips)
+* [2902](https://github.com/AcademySoftwareFoundation/openexr/pull/2902)
+  Bazel build: Add missing tools exrinfo, exrmaketiled, exrmetrics, exr… (by @Vertexwahn/Vertexwahn)
+* [2900](https://github.com/AcademySoftwareFoundation/openexr/pull/2900)
+  Update .bazelversion (by @Vertexwahn/Vertexwahn)
+* [2899](https://github.com/AcademySoftwareFoundation/openexr/pull/2899)
+  Binary search for channels and attributes (by @kdt3rd/Kimball Thurston)
+* [2887](https://github.com/AcademySoftwareFoundation/openexr/pull/2887)
+  Check for failed libdeflate decompressor allocation in ZIP decode (by @cary-ilm/Cary Phillips)
+* [2878](https://github.com/AcademySoftwareFoundation/openexr/pull/2878)
+  Fix heap overflows in ScanLineInputFile::readPixels(frameBuffer, ...) (by @Dilshad-Tanvi)
+
+### Merged Documentation Pull Requests
+
+* [2896](https://github.com/AcademySoftwareFoundation/openexr/pull/2896)
+  Add CVE-2026-133466 to 3.5.3 and 3.4.19 notes (by @cary-ilm/Cary Phillips)
+* [2891](https://github.com/AcademySoftwareFoundation/openexr/pull/2891)
+  Document secure design principles and assurance case in SECURITY.md (by @cary-ilm/Cary Phillips)
+
+### Merged Workflow Pull Requests
+
+* [2901](https://github.com/AcademySoftwareFoundation/openexr/pull/2901)
+  Bazel: Improve caching (by @Vertexwahn/Vertexwahn)
+* [2893](https://github.com/AcademySoftwareFoundation/openexr/pull/2893)
+  Bump msys2/setup-msys2 from 2.33.0 to 2.34.0 in the actions-deps group (by @app/dependabot)
+* [2892](https://github.com/AcademySoftwareFoundation/openexr/pull/2892)
+  Bump the codeql group with 3 updates (by @app/dependabot)
+* [2889](https://github.com/AcademySoftwareFoundation/openexr/pull/2889)
+  Bump the actions-deps group with 2 updates (by @app/dependabot)
+* [2888](https://github.com/AcademySoftwareFoundation/openexr/pull/2888)
+  Bump soupsieve from 4.1 to 4.1.2 in the python-module-deps group (by @app/dependabot)
+* [2882](https://github.com/AcademySoftwareFoundation/openexr/pull/2882)
+  Bump the bazel-deps group with 2 updates (by @app/dependabot)
+* [2881](https://github.com/AcademySoftwareFoundation/openexr/pull/2881)
+  ci: run oss-fuzz only on main (by @cary-ilm/Cary Phillips)
+* [2869](https://github.com/AcademySoftwareFoundation/openexr/pull/2869)
+  Add GitHub Actions workflow dependency lockfile (by @cary-ilm/Cary Phillips)
 
 ## Version 3.5.5 (November 22, 2026)
 
