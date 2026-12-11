@@ -26,6 +26,7 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include "testImageDir.h"
 
 static void
 err_cb (exr_const_context_t f, exr_result_t code, const char* msg)
@@ -1538,13 +1539,13 @@ testWriteTiles (const std::string& tempdir)
 
     exr_context_t             f, outf, testf;
     std::string               outfn = tempdir;
-    std::string               fn    = ILM_IMF_TEST_IMAGEDIR;
+    std::string               fn;
     int                       partidx;
     int32_t                   partcnt, outpartcnt, levelsx, levelsy;
     exr_context_initializer_t cinit = EXR_DEFAULT_CONTEXT_INITIALIZER;
     cinit.error_handler_fn          = &err_cb;
 
-    fn += "v1.7.test.tiled.exr";
+    fn = testImagePath ("v1.7.test.tiled.exr");
     EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), &cinit));
     outfn += "v1.7.test.tiled.exr";
     EXRCORE_TEST_RVAL (exr_start_write (

@@ -24,6 +24,8 @@ add_executable(OpenEXRCoreTest
   write.cpp
   write.h
   )
+target_include_directories(OpenEXRCoreTest
+  PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../OpenEXRTest)
 target_compile_definitions(OpenEXRCoreTest PRIVATE ILM_IMF_TEST_IMAGEDIR="${CMAKE_CURRENT_SOURCE_DIR}/../OpenEXRTest/")
 # TODO: remove exr once we are happy everything is identical
 #target_link_libraries(OpenEXRCoreTest OpenEXR::OpenEXRCore)

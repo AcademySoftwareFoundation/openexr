@@ -14,10 +14,7 @@
 #include <assert.h>
 #include <fstream>
 #include <stdio.h>
-
-#ifndef ILM_IMF_TEST_IMAGEDIR
-#    define ILM_IMF_TEST_IMAGEDIR
-#endif
+#include "testImageDir.h"
 
 using namespace OPENEXR_IMF_NAMESPACE;
 using namespace std;
@@ -184,7 +181,7 @@ testPreviewImage (const std::string& tempDir)
         cout << "Testing preview image attribute" << endl;
 
         readWriteFiles (
-            ILM_IMF_TEST_IMAGEDIR "comp_piz.exr",
+            testImagePath ("comp_piz.exr").c_str (),
             filename1.c_str (),
             filename2.c_str ());
 
