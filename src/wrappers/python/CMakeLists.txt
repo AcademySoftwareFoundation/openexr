@@ -25,6 +25,7 @@ endif ()
 
 set_target_properties (PyOpenEXR PROPERTIES
     OUTPUT_NAME "OpenEXR"
+    DEBUG_POSTFIX ""
     POSITION_INDEPENDENT_CODE ON
 )
 
