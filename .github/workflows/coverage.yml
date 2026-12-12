@@ -76,6 +76,14 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Install Python bindings dependencies
+        # The system Python and its packages, rather than the gcovr venv
+        # below, run the PyOpenEXR test and provide pybind11 for the build.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pybind11-dev python3-dev python3-numpy python3-pytest
+
       - name: Install gcovr
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
@@ -92,6 +100,8 @@ jobs:
             -DOPENEXR_FORCE_INTERNAL_DEFLATE=ON \
             -DOPENEXR_FORCE_INTERNAL_ZSTD=ON \
             -DOPENEXR_FORCE_INTERNAL_OPENJPH=ON \
+            -DOPENEXR_BUILD_PYTHON=ON \
+            -DPython3_EXECUTABLE=/usr/bin/python3 \
             -DOPENEXR_BUILD_EXAMPLES=OFF \
             -DOPENEXR_INSTALL_DOCS=OFF
 
