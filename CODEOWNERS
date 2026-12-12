@@ -4,8 +4,13 @@
 # It uses the same pattern rule for gitignore file
 # https://git-scm.com/docs/gitignore#_pattern_format
 
-# Admin
-/openexr/ASWF/                  @cary-ilm @kdt3rd @lgritz @meshula @peterhillman @xlietz
-/openexr/*.md                   @cary-ilm @kdt3rd @lgritz @meshula @peterhillman @xlietz
+# Default owners for everything not matched by a later rule
+*                               @AcademySoftwareFoundation/openexr-committers
 
+# @palemieux reviews HTJ2K:
+/src/lib/OpenEXRCore/internal_ht*  @palemieux @AcademySoftwareFoundation/openexr-committers
 
+# @jfpanisset reviews the CI/build:
+/.github/                       @jfpanisset @AcademySoftwareFoundation/openexr-committers
+/cmake/                         @jfpanisset @AcademySoftwareFoundation/openexr-committers
+CMakeLists.txt                  @jfpanisset @AcademySoftwareFoundation/openexr-committers

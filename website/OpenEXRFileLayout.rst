@@ -262,8 +262,9 @@ magic number, and it is treated as two separate bit fields.
    | fourth bytes (bits  |                                                                                                                         |
    | 8 through 31)       +-----------------------------+---------------------------------------+---------------------------------------------------+
    |                     | Bit 9 (the single tile bit) | Indicates that this is a single-part  | If bit 9 is 1:                                    |
-   |                     | bit mask: 0x200             | file which is in tiled format.        | * this is a regular single-part image and the     |
-   |                     |                             |                                       | pixels are stored as tiles, and                   |
+   |                     | bit mask: 0x200             | file which is in tiled format.        |                                                   |
+   |                     |                             |                                       | * this is a regular single-part image and the     |
+   |                     |                             |                                       |   pixels are stored as tiles, and                 |
    |                     |                             |                                       | * bits 11 and 12 must be 0.                       |
    |                     |                             |                                       |                                                   |
    |                     |                             |                                       | If bit 9 is 0, and bits 11 and 12 are also 0:     |
@@ -293,12 +294,13 @@ magic number, and it is treated as two separate bit fields.
    |                     |                             |                                       | New in 2.0.                                       |
    |                     +-----------------------------+---------------------------------------+---------------------------------------------------+
    |                     | Bit 12 (the multipart bit)  | Indicates the file is a               | If bit 12 is 1:                                   |
-   |                     | bit mask: 0x1000            | multi-part file.                      | * the file does not contain exactly 1             |
-   |                     |                             |                                       | part and the 'end of header' byte                 |
-   |                     |                             |                                       | must be included at the end of each               |
-   |                     |                             |                                       | header part, and                                  |
+   |                     | bit mask: 0x1000            | multi-part file.                      |                                                   |
+   |                     |                             |                                       | * the file does not contain exactly 1             |
+   |                     |                             |                                       |   part and the 'end of header' byte               |
+   |                     |                             |                                       |   must be included at the end of each             |
+   |                     |                             |                                       |   header part, and                                |
    |                     |                             |                                       | * the part number fields must be added            |
-   |                     |                             |                                       | to the chunks.                                    |
+   |                     |                             |                                       |   to the chunks.                                  |
    |                     |                             |                                       |                                                   |
    |                     |                             |                                       | If bit 12 is 0, this is not a multi-part          |
    |                     |                             |                                       | file and the 'end of header' byte and             |
@@ -655,7 +657,7 @@ The layout of each chunk is as follows:
 ``chunk data``
 ============================================== =
 
-The ``part number`` (of type ``unsigned long``) is only present in
+The ``part number`` (of type ``int``) is only present in
 multi-part files. It indicates which part this chunk belongs to. 0
 indicates the chunk belongs to the part defined by the first header and
 the first chunk offset table. The part number is omitted if the
@@ -722,6 +724,10 @@ per block depends on how the pixel data are compressed:
      - 256
    * - ``HTJ2K32_COMPRESSION``
      - 32
+   * - ``LJ2K_COMPRESSION``
+     - 256
+   * - ``ZSTD_COMPRESSION``
+     - 1
 
 Each scan line block has a y coordinate of type ``int``. The block's y
 coordinate is equal to the pixel space y coordinate of the top scan line
@@ -921,9 +927,9 @@ The OpenEXR library predefines the following attribute types:
    |                    | ``hintLength`` | ``unsigned int``                               |
    |                    +----------------+------------------------------------------------+
    |                    | ``typeHint``   | A sequence of chars of length ``hintLength``.  |
-   |                    +-----------------------------------------------------------------+
-   |                    | The bytes payload follows and can be up to INT32_MAX bytes in   |
-   |                    | length.                                                         |
+   |                    +----------------+------------------------------------------------+
+   |                    | The bytes payload follows and can be up to ``INT32_MAX`` bytes  |
+   |                    | in length.                                                      |
    +--------------------+-----------------------------------------------------------------+
    | ``chlist``         | A sequence of channels followed by a null byte (``0x00``).      |
    |                    | Channel layout:                                                 |
@@ -963,6 +969,8 @@ The OpenEXR library predefines the following attribute types:
    |                    | * ``DWAB_COMPRESSION`` = 9                                      |
    |                    | * ``HTJ2K256_COMPRESSION`` = 10                                 |
    |                    | * ``HTJ2K32_COMPRESSION`` = 11                                  |
+   |                    | * ``LJ2K_COMPRESSION`` = 12                                     |
+   |                    | * ``ZSTD_COMPRESSION`` = 13                                     |
    |                    |                                                                 |
    +--------------------+-----------------------------------------------------------------+
    | ``double``         | ``double``                                                      |
