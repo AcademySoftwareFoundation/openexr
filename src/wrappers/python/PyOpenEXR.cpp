@@ -46,6 +46,7 @@
 #include "ImfChromaticities.h"
 #include "ImfChromaticitiesAttribute.h"
 #include "ImfCompressionAttribute.h"
+#include "ImfDeepImageStateAttribute.h"
 #include "ImfDoubleAttribute.h"
 #include "ImfEnvmapAttribute.h"
 #include "ImfFloatAttribute.h"
@@ -1915,6 +1916,9 @@ PyFile::getAttributeObject(const std::string& name, const Attribute* a)
     if (auto v = dynamic_cast<const CompressionAttribute*> (a))
         return py::cast(v->value());
 
+    if (auto v = dynamic_cast<const DeepImageStateAttribute*> (a))
+        return py::cast(v->value());
+
     //
     // Convert Double attribute to a single-element numpy array, so
     // its type is preserved.
@@ -2625,6 +2629,8 @@ PyFile::insertAttribute(Header& header, const std::string& name, const py::objec
     }
     else if (auto v = py_cast<Compression>(object))
         header.insert(name, CompressionAttribute(static_cast<Compression>(*v)));
+    else if (auto v = py_cast<DeepImageState>(object))
+        header.insert(name, DeepImageStateAttribute(static_cast<DeepImageState>(*v)));
     else if (auto v = py_cast<Envmap>(object))
         header.insert(name, EnvmapAttribute(static_cast<Envmap>(*v)));
     else if (py::isinstance<py::int_>(object))
@@ -3222,6 +3228,14 @@ PYBIND11_MODULE(OpenEXR, m)
         .value("ENVMAP_LATLONG", ENVMAP_LATLONG)
         .value("ENVMAP_CUBE", ENVMAP_CUBE)    
         .value("NUM_ENVMAPTYPES", NUM_ENVMAPTYPES)
+        .export_values();
+
+    py::enum_<DeepImageState>(m, "DeepImageState", "How orderly the samples of a deep image are")
+        .value("DIS_MESSY", DIS_MESSY)
+        .value("DIS_SORTED", DIS_SORTED)
+        .value("DIS_NON_OVERLAPPING", DIS_NON_OVERLAPPING)
+        .value("DIS_TIDY", DIS_TIDY)
+        .value("DIS_NUMSTATES", DIS_NUMSTATES)
         .export_values();
 
     py::enum_<exr_storage_t>(m, "Storage", "Image storage format")

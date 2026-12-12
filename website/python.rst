@@ -248,6 +248,22 @@ The OpenEXR module has enumerated types for certain attributes:
      </td>
    </tr>
 
+   <tr>
+     <td style="vertical-align: top; width:150px">
+       <p> <tt> deepImageState </tt> </p>
+     </td>
+     <td style="vertical-align: top; width:100px"> <tt> OpenEXR.DeepImageState </tt> </td>
+     <td style="vertical-align: top; width:500px">
+         <ul>
+           <li> <tt> OpenEXR.DIS_MESSY </tt>
+           <li> <tt> OpenEXR.DIS_SORTED </tt>
+           <li> <tt> OpenEXR.DIS_NON_OVERLAPPING </tt>
+           <li> <tt> OpenEXR.DIS_TIDY </tt>
+           <li> <tt> OpenEXR.DIS_NUMSTATES </tt>
+         </ul>
+     </td>
+   </tr>
+
    </table>
    </embed>
 
