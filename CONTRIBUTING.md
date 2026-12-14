@@ -519,6 +519,19 @@ On Debian/Ubuntu Linux:
     % cmake .. -DBUILD_WEBSITE=ON
     % cmake --build . --target website 
 
+On openSUSE Linux:
+
+.. code-block::
+
+    % zypper install doxygen python313-Sphinx
+    % pip3 install breathe
+    % pip3 install sphinx_press_theme
+
+    % mkdir _build
+    % cd _build
+    % cmake .. -DBUILD_WEBSITE=ON
+    % cmake --build . --target website
+
 ### Testing a Website Build
 
 When you have configured cmake with ``BUILD_WEBSITE=ON`` and done a

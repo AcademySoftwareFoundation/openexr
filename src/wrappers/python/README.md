@@ -57,6 +57,19 @@ provides access to pixel data through numpy arrays, as either one
 array per channel or with R, G, B, and A interleaved into a single
 array RGBA array.
 
+## Command-Line Tools
+
+Installing the module with `pip install OpenEXR` also installs the
+`exrheader` command-line tool on your `PATH`. It prints the header
+attributes of one or more EXR files:
+
+    % pip install OpenEXR
+    % exrheader image.exr
+
+See the [exrheader
+documentation](https://openexr.com/en/latest/bin/exrheader.html) for
+details.
+
 ## Project Governance
 
 OpenEXR is a project of the [Academy Software

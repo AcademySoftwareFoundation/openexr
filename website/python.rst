@@ -20,6 +20,14 @@ To install the OpenEXR module:
 
    % pip install OpenEXR
 
+Installing the module also installs the :doc:`exrheader
+<bin/exrheader>` command-line tool, which prints the header
+attributes of one or more EXR files:
+
+.. code-block::
+
+   % exrheader image.exr
+
 The module is specifically designed for maximum simplicity and ease of
 use, not for high performance. If your application deals with
 especially large data files, is particular about memory management, or
@@ -236,6 +244,22 @@ The OpenEXR module has enumerated types for certain attributes:
            <li> <tt> OpenEXR.HTJ2K256_COMPRESSION </tt> 
            <li> <tt> OpenEXR.HTJ2K32_COMPRESSION </tt> 
            <li> <tt> OpenEXR.NUM_COMPRESSION_METHODS </tt> 
+         </ul>
+     </td>
+   </tr>
+
+   <tr>
+     <td style="vertical-align: top; width:150px">
+       <p> <tt> deepImageState </tt> </p>
+     </td>
+     <td style="vertical-align: top; width:100px"> <tt> OpenEXR.DeepImageState </tt> </td>
+     <td style="vertical-align: top; width:500px">
+         <ul>
+           <li> <tt> OpenEXR.DIS_MESSY </tt>
+           <li> <tt> OpenEXR.DIS_SORTED </tt>
+           <li> <tt> OpenEXR.DIS_NON_OVERLAPPING </tt>
+           <li> <tt> OpenEXR.DIS_TIDY </tt>
+           <li> <tt> OpenEXR.DIS_NUMSTATES </tt>
          </ul>
      </td>
    </tr>

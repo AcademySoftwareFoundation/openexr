@@ -2,8 +2,8 @@
 # Copyright (c) Contributors to the OpenEXR Project.
 
 # Codecov configuration. Coverage reports come from the Coverage workflow
-# (.github/workflows/coverage.yml), which measures only the library
-# (see gcovr.cfg).
+# (.github/workflows/coverage.yml), which measures the library and the
+# Python bindings (see gcovr.cfg).
 
 # Never report on vendored or test code, whatever the uploaded reports contain.
 ignore:

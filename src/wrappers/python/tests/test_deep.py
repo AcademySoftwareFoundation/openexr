@@ -224,6 +224,33 @@ class TestDeep(unittest.TestCase):
 
         os.remove(filename)
 
+    def test_deep_image_state(self):
+
+        Z = np.empty((1, 1), dtype=object)
+        Z[0, 0] = np.array([1.0], dtype='float32')
+
+        for state in (OpenEXR.DIS_MESSY, OpenEXR.DIS_SORTED,
+                      OpenEXR.DIS_NON_OVERLAPPING, OpenEXR.DIS_TIDY):
+
+            header = { "compression" : OpenEXR.ZIPS_COMPRESSION,
+                       "type" : OpenEXR.deepscanline,
+                       "dataWindow" : ((0,0), (0,0)),
+                       "deepImageState" : state }
+
+            fd, path = tempfile.mkstemp(suffix=".exr")
+            os.close(fd)
+            try:
+                with OpenEXR.File(header, { "Z" : Z }) as outfile:
+                    outfile.write(path)
+
+                with OpenEXR.File(path) as infile:
+                    value = infile.header()["deepImageState"]
+                    self.assertIsInstance(value, OpenEXR.DeepImageState)
+                    self.assertEqual(value, state)
+            finally:
+                if os.path.exists(path):
+                    os.remove(path)
+
     def test_mixed_type_rgb_coalesce_deep_rejected(self):
         dataWindow = ((0, 0), (0, 0))
         height = width = 1

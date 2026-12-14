@@ -35,6 +35,11 @@ jobs:
       - name: "Run analysis"
         uses: ossf/scorecard-action@v2.6.0
         with:
+          # A fine-grained PAT with Administration: read, which the
+          # default GITHUB_TOKEN lacks, so the Branch-Protection check
+          # can read the repository's branch protection rules. See
+          # https://github.com/ossf/scorecard-action/blob/main/docs/authentication/fine-grained-auth-token.md
+          repo_token: ${{ secrets.SCORECARD_TOKEN }}
           results_file: results.sarif
           results_format: sarif
 

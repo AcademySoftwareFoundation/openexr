@@ -46,6 +46,7 @@
 #include "ImfChromaticities.h"
 #include "ImfChromaticitiesAttribute.h"
 #include "ImfCompressionAttribute.h"
+#include "ImfDeepImageStateAttribute.h"
 #include "ImfDoubleAttribute.h"
 #include "ImfEnvmapAttribute.h"
 #include "ImfFloatAttribute.h"
@@ -359,9 +360,12 @@ PyFile::PyFile(const std::string& filename, bool separate_channels,
                bool header_only, int num_threads)
     : filename(filename),
       _header_only(header_only),
-      _num_threads(num_threads < 0 ? globalThreadCount() : num_threads),
-      _inputFile(std::make_unique<MultiPartInputFile>(filename.c_str(), _num_threads))
+      _num_threads(num_threads < 0 ? globalThreadCount() : num_threads)
 {
+    {
+        py::gil_scoped_release release;
+        _inputFile = std::make_unique<MultiPartInputFile>(filename.c_str(), _num_threads);
+    }
     readPartsFromOpenInput(separate_channels);
 }
 
@@ -379,7 +383,10 @@ PyFile::PyFile(py::object binary_stream, bool separate_channels,
     }
 
     _readStream = std::make_unique<PythonBinaryIStream>(std::move(binary_stream));
-    _inputFile  = std::make_unique<MultiPartInputFile>(*_readStream, _num_threads);
+    {
+        py::gil_scoped_release release;
+        _inputFile = std::make_unique<MultiPartInputFile>(*_readStream, _num_threads);
+    }
     readPartsFromOpenInput(separate_channels);
 }
 
@@ -888,16 +895,64 @@ PyPart::readDeepPixels(MultiPartInputFile& infile, const std::string& type, cons
     }
 }
 
+//
+// Copy an array to C order, so that it can be addressed through a raw
+// pointer with C-order strides. Returns the array itself if it already
+// is in C order.
+//
+
+py::array
+cContiguousArray(const py::handle& h)
+{
+    auto a = py::array::ensure(h, py::array::c_style);
+    if (!a)
+        throw std::runtime_error("unable to make a C-contiguous copy of the pixel array");
+    return a;
+}
+
+//
+// The Slice strides are a size_t, so a negative numpy stride, which a
+// reversed view like a[::-1] has, would wrap, and the Slice treats a
+// stride of 0, which a broadcast view has, as a request for the
+// default value, so such an array would be read as if it were
+// contiguous. Neither can be expressed as a Slice stride; the array
+// has to be copied instead.
+//
+
+bool
+stridesAreSliceable(const py::buffer_info& buf)
+{
+    for (auto stride : buf.strides)
+        if (stride <= 0)
+            return false;
+
+    return true;
+}
+
 void
 PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
 {
     FrameBuffer frameBuffer;
-        
+
+    // Keeps any copies alive until the pixels are written.
+    std::vector<py::array> pixelArrays;
+
     for (auto c : channels)
     {
         auto C = c.second.cast<const PyChannel&>();
 
         auto pixelType = C.pixelType();
+        py::buffer_info buf = C.pixels.request();
+        if (!stridesAreSliceable(buf))
+        {
+            C.pixels = cContiguousArray(C.pixels);
+            pixelArrays.push_back(C.pixels);
+            buf = C.pixels.request();
+        }
+
+        auto basePtr = static_cast<uint8_t*>(buf.ptr);
+        size_t yStride = static_cast<size_t>(buf.strides[0]);
+        size_t xStride = static_cast<size_t>(buf.strides[1]);
             
         if (C.pixels.ndim() == 3)
         {
@@ -905,20 +960,16 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
             // The py::dict has RGB or RGBA channels, but the
             // framebuffer needs a slice per dimension
             //
+            size_t cStride = static_cast<size_t>(buf.strides[2]);
                     
             std::string name_prefix;
             if (C.name == "RGB" || C.name == "RGBA")
                 name_prefix = "";
             else
                 name_prefix = C.name + ".";
-                
-            py::buffer_info buf = C.pixels.request();
-            auto basePtr = static_cast<uint8_t*>(buf.ptr);
-            py::dtype dt = C.pixels.dtype();
+        
             int nrgba = C.pixels.shape(2);
-            size_t xStride = dt.itemsize() * nrgba;
-            size_t yStride = xStride * C.pixels.shape(1);
-                    
+                
             auto rPtr = basePtr;
             frameBuffer.insert (name_prefix + "R",
                                 Slice::Make (pixelType,
@@ -927,7 +978,7 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
                                              C.xSampling,
                                              C.ySampling));
 
-            auto gPtr = &basePtr[dt.itemsize()];
+            auto gPtr = &basePtr[cStride];
             frameBuffer.insert (name_prefix + "G",
                                 Slice::Make (pixelType,
                                              static_cast<void*>(gPtr),
@@ -935,7 +986,7 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
                                              C.xSampling,
                                              C.ySampling));
 
-            auto bPtr = &basePtr[2*dt.itemsize()];
+            auto bPtr = &basePtr[2*cStride];
             frameBuffer.insert (name_prefix + "B",
                                 Slice::Make (pixelType,
                                              static_cast<void*>(bPtr),
@@ -945,7 +996,7 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
 
             if (nrgba == 4)
             {
-                auto aPtr = &basePtr[3*dt.itemsize()];
+                auto aPtr = &basePtr[3*cStride];
                 frameBuffer.insert (name_prefix + "A",
                                     Slice::Make (pixelType,
                                                  static_cast<void*>(aPtr),
@@ -958,8 +1009,9 @@ PyPart::writePixels(MultiPartOutputFile& outfile, const Box2i& dw) const
         {
             frameBuffer.insert (C.name,
                                 Slice::Make (pixelType,
-                                             static_cast<void*>(C.pixels.request().ptr),
-                                             dw, 0, 0,
+                                             basePtr,
+                                             dw,
+                                             xStride, yStride,
                                              C.xSampling,
                                              C.ySampling));
         }
@@ -1007,47 +1059,94 @@ PyChannel::setSliceDataPtr(Array2DVoidPtr& sliceData,const py::array& a, size_t 
     }
 }
 
-int
-get_deep_nrgba(const py::array& pixels)
-{
-    const py::object* pixel_objects = static_cast<const py::object*>(pixels.data());
+//
+// Collect a deep channel's sample arrays in C order, copying the ones
+// that aren't already. Unlike the flat channels, the deep writes have
+// no stride to pass through: the object array is indexed as
+// y * width + x through its raw data pointer, and the samples are read
+// with a single sampleStride for every pixel, so any layout other than
+// C order has to be copied here. The copies are kept alive in
+// pixelArrays until the pixels are written, and this runs once per
+// channel, so the R, G, B and A slices share them.
+//
 
-    size_t height = pixels.shape(0);
-    size_t width = pixels.shape(1);
-    for (size_t y = 0; y<height; y++)
-        for (size_t x = 0; x<width; x++)
+std::vector<py::object>
+deepPixelObjects(const py::array& pixels, std::vector<py::array>& pixelArrays)
+{
+    auto objects = cContiguousArray(pixels);
+    auto pixel_objects = static_cast<const py::object*>(objects.data());
+
+    size_t count = static_cast<size_t>(objects.size());
+
+    std::vector<py::object> deep_pixels;
+    deep_pixels.reserve(count);
+
+    for (size_t i = 0; i<count; i++)
+    {
+        py::object object = pixel_objects[i];
+
+        if (py::isinstance<py::array>(object))
         {
-            auto i = y * width + x;
-            if (py::isinstance<py::array>(pixel_objects[i]))
+            auto a = cContiguousArray(object);
+            if (!a.is(object))
             {
-                auto a = py::cast<const py::array>(pixel_objects[i]);
-                if (a.ndim() == 2)
-                    return a.shape(1);
-                return 0;
+                pixelArrays.push_back(a);
+                object = a;
             }
         }
 
+        deep_pixels.push_back(object);
+    }
+
+    return deep_pixels;
+}
+
+int
+get_deep_nrgba(const py::object* pixel_objects, size_t count)
+{
+    for (size_t i = 0; i<count; i++)
+        if (py::isinstance<py::array>(pixel_objects[i]))
+        {
+            auto a = py::cast<const py::array>(pixel_objects[i]);
+            if (a.ndim() == 2)
+                return a.shape(1);
+            return 0;
+        }
+
     return 0;
+}
+
+int
+get_deep_nrgba(const py::array& pixels)
+{
+    //
+    // The object array is indexed through its raw data pointer, so it
+    // has to be in C order; cContiguousArray() returns the array
+    // itself if it already is.
+    //
+
+    auto objects = cContiguousArray(pixels);
+    return get_deep_nrgba(static_cast<const py::object*>(objects.data()),
+                          static_cast<size_t>(objects.size()));
 }
     
 void
 PyChannel::insertDeepSlice(DeepFrameBuffer& frameBuffer, const std::string& slice_name,
                            size_t height, size_t width, int nrgba, int dw_offset, int channel_offset,
                            Array2D<unsigned int>& sampleCount,
-                           std::vector<std::shared_ptr<Array2DVoidPtr>>& sliceDatas) const
+                           std::vector<std::shared_ptr<Array2DVoidPtr>>& sliceDatas,
+                           const std::vector<py::object>& pixel_objects) const
 {
     Array2DVoidPtr* sliceDataPtr = new Array2DVoidPtr(height, width);
     Array2DVoidPtr& sliceData(*sliceDataPtr);
     sliceDatas.push_back(std::shared_ptr<Array2DVoidPtr>(sliceDataPtr));
-
-    auto pixel_objects = static_cast<const py::object*>(pixels.data());
 
     for (size_t y=0; y<height; y++)
         for (size_t x=0; x<width; x++)
         {
             int i = y * width + x;
                 
-            auto object = pixel_objects[i];
+            auto& object = pixel_objects[i];
             if (object.is(py::none()))
                 continue;
             
@@ -1154,6 +1253,7 @@ PyPart::writeDeepPixels(MultiPartOutputFile& outfile, const Box2i& dw) const
                                                sizeof (unsigned int) * width)); // yStride
 
     std::vector<std::shared_ptr<Array2DVoidPtr>> sliceDatas;
+    std::vector<py::array> pixelArrays;
 
     for (auto c : channels)
     {
@@ -1163,21 +1263,23 @@ PyPart::writeDeepPixels(MultiPartOutputFile& outfile, const Box2i& dw) const
             throw std::runtime_error("Expected deep pixel array with dtype 'O'");
 
         C._type = NUM_PIXELTYPES;
-        
-        int nrgba = get_deep_nrgba(C.pixels);
+
+        auto pixel_objects = deepPixelObjects(C.pixels, pixelArrays);
+
+        int nrgba = get_deep_nrgba(pixel_objects.data(), pixel_objects.size());
         if (nrgba == 0)
-            C.insertDeepSlice(frameBuffer, C.name, height, width, nrgba, dw_offset, 0, sampleCount, sliceDatas);
+            C.insertDeepSlice(frameBuffer, C.name, height, width, nrgba, dw_offset, 0, sampleCount, sliceDatas, pixel_objects);
         else
         {
             std::string name_prefix = "";
             if (C.name != "RGB" && C.name != "RGBA")
                 name_prefix = C.name + ".";
 
-            C.insertDeepSlice(frameBuffer, name_prefix+"R", height, width, nrgba, dw_offset, 0, sampleCount, sliceDatas);
-            C.insertDeepSlice(frameBuffer, name_prefix+"G", height, width, nrgba, dw_offset, 1, sampleCount, sliceDatas);
-            C.insertDeepSlice(frameBuffer, name_prefix+"B", height, width, nrgba, dw_offset, 2, sampleCount, sliceDatas);
+            C.insertDeepSlice(frameBuffer, name_prefix+"R", height, width, nrgba, dw_offset, 0, sampleCount, sliceDatas, pixel_objects);
+            C.insertDeepSlice(frameBuffer, name_prefix+"G", height, width, nrgba, dw_offset, 1, sampleCount, sliceDatas, pixel_objects);
+            C.insertDeepSlice(frameBuffer, name_prefix+"B", height, width, nrgba, dw_offset, 2, sampleCount, sliceDatas, pixel_objects);
             if (nrgba == 4)
-                C.insertDeepSlice(frameBuffer, name_prefix+"A", height, width, nrgba, dw_offset, 3, sampleCount, sliceDatas);
+                C.insertDeepSlice(frameBuffer, name_prefix+"A", height, width, nrgba, dw_offset, 3, sampleCount, sliceDatas, pixel_objects);
         }
     }
 
@@ -1908,6 +2010,9 @@ PyFile::getAttributeObject(const std::string& name, const Attribute* a)
     if (auto v = dynamic_cast<const CompressionAttribute*> (a))
         return py::cast(v->value());
 
+    if (auto v = dynamic_cast<const DeepImageStateAttribute*> (a))
+        return py::cast(v->value());
+
     //
     // Convert Double attribute to a single-element numpy array, so
     // its type is preserved.
@@ -2171,7 +2276,7 @@ objectToV2(const py::object& object, Vec2<T>& v)
     }
     else if (py::isinstance<py::array_t<T>>(object))
     {
-        auto a = object.cast<py::array_t<T>>();
+        auto a = object.cast<py::array_t<T, py::array::c_style | py::array::forcecast>>();
         if (a.ndim() == 1 && a.size() == 2)
         {
             auto p = static_cast<T*>(a.request().ptr);
@@ -2201,7 +2306,7 @@ objectToV2d(const py::object& object, V2d& v)
 {
     if (py::isinstance<py::array_t<double>>(object))
     {
-        auto a = object.cast<py::array_t<double>>();
+        auto a = object.cast<py::array_t<double, py::array::c_style | py::array::forcecast>>();
         if (a.ndim() == 1 && a.size() == 2)
         {
             auto p = static_cast<double*>(a.request().ptr);
@@ -2233,7 +2338,7 @@ objectToV3(const py::object& object, Vec3<T>& v)
     }
     else if (py::isinstance<py::array_t<T>>(object))
     {
-        auto a = object.cast<py::array_t<T>>();
+        auto a = object.cast<py::array_t<T, py::array::c_style | py::array::forcecast>>();
         if (a.ndim() == 1 && a.size() == 3)
         {
             auto p = static_cast<T*>(a.request().ptr);
@@ -2264,7 +2369,7 @@ objectToV3d(const py::object& object, V3d& v)
 {
     if (py::isinstance<py::array_t<double>>(object))
     {
-        auto a = object.cast<py::array_t<double>>();
+        auto a = object.cast<py::array_t<double, py::array::c_style | py::array::forcecast>>();
         if (a.ndim() == 1 && a.size() == 3)
         {
             auto p = static_cast<double*>(a.request().ptr);
@@ -2283,7 +2388,7 @@ objectToM33(const py::object& object, Matrix33<T>& m)
 {
     if (py::isinstance<py::array_t<T>>(object))
     {
-        auto a = object.cast<py::array_t<T>>();
+        auto a = object.cast<py::array_t<T, py::array::c_style | py::array::forcecast>>();
         if (a.ndim() == 2 && a.shape(0) == 3 && a.shape(1) == 3)
         {
             py::buffer_info buf = a.request();
@@ -2303,7 +2408,7 @@ objectToM44(const py::object& object, Matrix44<T>& m)
 {
     if (py::isinstance<py::array_t<T>>(object))
     {
-        auto a = object.cast<py::array_t<T>>();
+        auto a = object.cast<py::array_t<T, py::array::c_style | py::array::forcecast>>();
         if (a.ndim() == 2 && a.shape(0) == 4 && a.shape(1) == 4)
         {
             py::buffer_info buf = a.request();
@@ -2618,6 +2723,8 @@ PyFile::insertAttribute(Header& header, const std::string& name, const py::objec
     }
     else if (auto v = py_cast<Compression>(object))
         header.insert(name, CompressionAttribute(static_cast<Compression>(*v)));
+    else if (auto v = py_cast<DeepImageState>(object))
+        header.insert(name, DeepImageStateAttribute(static_cast<DeepImageState>(*v)));
     else if (auto v = py_cast<Envmap>(object))
         header.insert(name, EnvmapAttribute(static_cast<Envmap>(*v)));
     else if (py::isinstance<py::int_>(object))
@@ -2771,7 +2878,8 @@ PyChannel::validatePixelArray()
         auto height = pixels.shape(0);
         auto width = pixels.shape(1);
 
-        auto pixel_objects = static_cast<py::object*>(pixels.mutable_data());
+        auto objects = cContiguousArray(pixels);
+        auto pixel_objects = static_cast<const py::object*>(objects.data());
 
         for (decltype(height) y=0; y<height; y++)
             for (decltype(width) x=0; x<width; x++)
@@ -3215,6 +3323,14 @@ PYBIND11_MODULE(OpenEXR, m)
         .value("ENVMAP_LATLONG", ENVMAP_LATLONG)
         .value("ENVMAP_CUBE", ENVMAP_CUBE)    
         .value("NUM_ENVMAPTYPES", NUM_ENVMAPTYPES)
+        .export_values();
+
+    py::enum_<DeepImageState>(m, "DeepImageState", "How orderly the samples of a deep image are")
+        .value("DIS_MESSY", DIS_MESSY)
+        .value("DIS_SORTED", DIS_SORTED)
+        .value("DIS_NON_OVERLAPPING", DIS_NON_OVERLAPPING)
+        .value("DIS_TIDY", DIS_TIDY)
+        .value("DIS_NUMSTATES", DIS_NUMSTATES)
         .export_values();
 
     py::enum_<exr_storage_t>(m, "Storage", "Image storage format")

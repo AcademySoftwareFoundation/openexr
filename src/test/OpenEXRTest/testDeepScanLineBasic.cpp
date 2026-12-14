@@ -761,6 +761,154 @@ readWriteAllZeroSampleCountsDeepScanline (const std::string& tempDir)
     }
 }
 
+//
+// Deep scanline image with a channel that is in the header but not in the
+// frame buffer, so the writer has to fill it with zeroes.  The zero fill is
+// sized from the per-line sample count, which must come out the same as the
+// space bytesPerDeepLineTable() reserved for the channel.
+//
+void
+readWriteMissingChannelDeepScanline (const std::string& tempDir)
+{
+    const int                    w = 16;
+    const int                    h = 16;
+    const IMATH_NAMESPACE::Box2i dataWindow (
+        IMATH_NAMESPACE::V2i (0, 0), IMATH_NAMESPACE::V2i (w - 1, h - 1));
+    const IMATH_NAMESPACE::Box2i displayWindow (
+        IMATH_NAMESPACE::V2i (0, 0),
+        IMATH_NAMESPACE::V2i (w * 2 - 1, h * 2 - 1));
+
+    for (int comp = 0; comp < NUM_COMPRESSION_METHODS; ++comp)
+    {
+        Compression c = static_cast<Compression> (comp);
+        if (!isValidDeepCompression (c)) continue;
+
+        string compName;
+        getCompressionNameFromId (c, compName);
+        cout << "deep scanline channel missing from frame buffer, codec "
+             << compName << endl;
+
+        std::string filename = tempDir + "imf_test_deep_missing_scanline.exr";
+        remove (filename.c_str ());
+
+        Header hdr (
+            displayWindow,
+            dataWindow,
+            1,
+            IMATH_NAMESPACE::V2f (0, 0),
+            1,
+            INCREASING_Y,
+            c);
+        hdr.channels ().insert ("f", Channel (IMF::FLOAT));
+        hdr.channels ().insert ("h", Channel (IMF::HALF));
+        hdr.setType (DEEPSCANLINE);
+
+        //
+        // One to three samples per pixel, so the number of samples in a line
+        // is not the number of pixels in a line.
+        //
+
+        Array2D<unsigned int> sc;
+        sc.resizeErase (h, w);
+        Array2D<float*> fdata;
+        fdata.resizeErase (h, w);
+        vector<vector<float>> fsamples (h * w);
+
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+            {
+                unsigned int   n = 1 + (x + y) % 3;
+                vector<float>& s = fsamples[y * w + x];
+                s.resize (n);
+                for (unsigned int i = 0; i < n; ++i)
+                    s[i] = static_cast<float> (y * w + x + i);
+                sc[y][x]    = n;
+                fdata[y][x] = &s[0];
+            }
+
+        const int memOff = dataWindow.min.x + dataWindow.min.y * w;
+
+        {
+            DeepScanLineOutputFile file (filename.c_str (), hdr, 1);
+            DeepFrameBuffer        fb;
+            fb.insertSampleCountSlice (Slice (
+                IMF::UINT,
+                (char*) (&sc[0][0] - memOff),
+                sizeof (unsigned int),
+                sizeof (unsigned int) * w));
+            fb.insert (
+                "f",
+                DeepSlice (
+                    IMF::FLOAT,
+                    (char*) (&fdata[0][0] - memOff),
+                    sizeof (float*),
+                    sizeof (float*) * w,
+                    sizeof (float)));
+            file.setFrameBuffer (fb);
+            file.writePixels (h);
+        }
+
+        DeepScanLineInputFile inFile (filename.c_str (), 1);
+
+        Array2D<unsigned int> readSc;
+        readSc.resizeErase (h, w);
+        Array2D<float*> readF;
+        readF.resizeErase (h, w);
+        Array2D<half*> readH;
+        readH.resizeErase (h, w);
+
+        DeepFrameBuffer readFb;
+        readFb.insertSampleCountSlice (Slice (
+            IMF::UINT,
+            (char*) (&readSc[0][0] - memOff),
+            sizeof (unsigned int),
+            sizeof (unsigned int) * w));
+        readFb.insert (
+            "f",
+            DeepSlice (
+                IMF::FLOAT,
+                (char*) (&readF[0][0] - memOff),
+                sizeof (float*),
+                sizeof (float*) * w,
+                sizeof (float)));
+        readFb.insert (
+            "h",
+            DeepSlice (
+                IMF::HALF,
+                (char*) (&readH[0][0] - memOff),
+                sizeof (half*),
+                sizeof (half*) * w,
+                sizeof (half)));
+        inFile.setFrameBuffer (readFb);
+        inFile.readPixelSampleCounts (dataWindow.min.y, dataWindow.max.y);
+
+        vector<vector<float>> rf (h * w);
+        vector<vector<half>>  rh (h * w);
+
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+            {
+                assert (readSc[y][x] == sc[y][x]);
+                rf[y * w + x].resize (readSc[y][x]);
+                rh[y * w + x].resize (readSc[y][x]);
+                readF[y][x] = &rf[y * w + x][0];
+                readH[y][x] = &rh[y * w + x][0];
+            }
+
+        inFile.readPixels (dataWindow.min.y, dataWindow.max.y);
+
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+                for (unsigned int i = 0; i < sc[y][x]; ++i)
+                {
+                    assert (rf[y * w + x][i] == fsamples[y * w + x][i]);
+                    assert (rh[y * w + x][i] == half (0));
+                }
+
+        remove (filename.c_str ());
+    }
+}
+
 void
 testCompressionTypeChecks ()
 {
@@ -899,6 +1047,7 @@ testDeepScanLineBasic (const std::string& tempDir)
         readWriteTest (tempDir, 10, 10, dataWindow, displayWindow);
 
         readWriteAllZeroSampleCountsDeepScanline (tempDir);
+        readWriteMissingChannelDeepScanline (tempDir);
 
         ThreadPool::globalThreadPool ().setNumThreads (numThreads);
 

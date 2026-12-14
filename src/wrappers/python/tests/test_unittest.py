@@ -419,6 +419,116 @@ class TestUnittest(unittest.TestCase):
 
             os.remove(outfilename)
 
+    def test_write_noncontiguous(self):
+
+        # Transposed, sliced, and reversed numpy views have strides that
+        # differ from C order; they must be written as they appear in
+        # Python, not read as if they were contiguous.
+
+        buf = np.arange(64, dtype='f').reshape(8, 8)
+        Y = buf[:4, :4][::-1]
+        RGB = np.arange(48, dtype='f').reshape(4, 4, 3)[:, ::-1]
+        Z = buf[:4, :4].T
+
+        M = np.arange(16, dtype='f').reshape(4, 4)[::-1, ::-1]
+        V = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], dtype='f')[::-2]
+
+        dt = np.dtype({
+            "names": ["r", "g", "b", "a"],
+            "formats": ["u1", "u1", "u1", "u1"],
+            "offsets": [0, 1, 2, 3],
+        })
+        P = np.array([(i,i,i,i) for i in range(0,16)], dtype=dt).reshape((4,4))[::-1]
+
+        header = { "compression" : OpenEXR.NO_COMPRESSION,
+                   "m44f" : M,
+                   "v3f" : V,
+                   "preview" : OpenEXR.PreviewImage(P) }
+        channels = { "Y" : Y, "RGB" : RGB, "Z" : Z }
+
+        outfilename = mktemp_outfilename()
+        with OpenEXR.File(header, channels) as outfile:
+            outfile.write(outfilename)
+
+        with OpenEXR.File(outfilename, separate_channels=False) as infile:
+            assert np.array_equal(infile.channels()["Y"].pixels, Y)
+            assert np.array_equal(infile.channels()["RGB"].pixels, RGB)
+            assert np.array_equal(infile.channels()["Z"].pixels, Z)
+            assert np.array_equal(infile.header()["m44f"], M)
+            assert np.array_equal(infile.header()["v3f"], V)
+            assert preview_pixels_equal(infile.header()["preview"].pixels, P)
+
+        os.remove(outfilename)
+
+        # Deep pixels, and the object array that holds them
+
+        D = np.empty((2, 4), dtype=object)
+        for y in range(2):
+            for x in range(4):
+                D[y, x] = np.arange(4, dtype='f')[::-1] + 10 * (4 * y + x)
+        D = D[:, ::2]
+
+        header = { "compression" : OpenEXR.NO_COMPRESSION,
+                   "type" : OpenEXR.deepscanline }
+
+        with OpenEXR.File(header, { "Z" : D }) as outfile:
+            outfile.write(outfilename)
+
+        with OpenEXR.File(outfilename) as infile:
+            Q = infile.channels()["Z"].pixels
+            for y in range(2):
+                for x in range(2):
+                    assert np.array_equal(Q[y, x], D[y, x])
+
+        os.remove(outfilename)
+
+    def test_write_zero_stride(self):
+
+        # A broadcast numpy view has a stride of 0 along the broadcast
+        # axis, and the Slice reads a stride of 0 as a request for the
+        # default value, so such an array would otherwise be written as
+        # if it were contiguous.
+
+        row = np.arange(4, dtype='f')
+        plane = np.arange(16, dtype='f').reshape(4, 4)
+
+        arrays = {
+            "Y" : np.broadcast_to(row, (4, 4)),                 # yStride is 0
+            "Z" : np.broadcast_to(row.reshape(4, 1), (4, 4)),   # xStride is 0
+        }
+
+        outfilename = mktemp_outfilename()
+
+        header = { "compression" : OpenEXR.NO_COMPRESSION }
+        with OpenEXR.File(header, dict(arrays)) as outfile:
+            outfile.write(outfilename)
+
+        with OpenEXR.File(outfilename) as infile:
+            for name, pixels in arrays.items():
+                np.testing.assert_array_equal(infile.channels()[name].pixels,
+                                              pixels, err_msg=name)
+
+        os.remove(outfilename)
+
+        rgb_arrays = {
+            # all three components broadcast from one pixel
+            "rgb_pixel" : np.broadcast_to(np.array([1.0, 2.0, 3.0], dtype='f'),
+                                          (4, 4, 3)),
+            # only the channel stride is 0
+            "rgb_plane" : np.broadcast_to(plane[:, :, np.newaxis], (4, 4, 3)),
+        }
+
+        for name, pixels in rgb_arrays.items():
+            header = { "compression" : OpenEXR.NO_COMPRESSION }
+            with OpenEXR.File(header, { "RGB" : pixels }) as outfile:
+                outfile.write(outfilename)
+
+            with OpenEXR.File(outfilename, separate_channels=False) as infile:
+                np.testing.assert_array_equal(infile.channels()["RGB"].pixels,
+                                              pixels, err_msg=name)
+
+            os.remove(outfilename)
+
     def test_modify_in_place(self):
 
         #
@@ -470,6 +580,18 @@ class TestUnittest(unittest.TestCase):
             assert equalWithRelError(m.parts[0].channels["R"].pixels[0][1], 42.0, eps)
             assert equalWithRelError(m.parts[0].channels["G"].pixels[2][3], 666.0, eps)
 
+    def test_header_only_invalid_input(self):
+        invalid_data = b"not an EXR file"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            filename = os.path.join(tmpdir, "invalid.exr")
+            with open(filename, "wb") as output:
+                output.write(invalid_data)
+
+            for source in (filename, BytesIO(invalid_data)):
+                with self.subTest(source=type(source).__name__):
+                    with self.assertRaisesRegex(RuntimeError, "Unable to open"):
+                        OpenEXR.File(source, header_only=True)
+
     def test_header_only(self):
 
         #
@@ -513,7 +635,15 @@ class TestUnittest(unittest.TestCase):
             assert o.parts[1].header["foo"] == "foo1"
             assert o.parts[1].header["m"] == 9
 
+        with open(multipartfilename, "rb") as source:
+            multipart_bytes = source.read()
+
         with OpenEXR.File(multipartfilename, separate_channels=True, header_only=True) as f:
+            with OpenEXR.File(BytesIO(multipart_bytes), separate_channels=True, header_only=True) as stream_file:
+                assert len(f.parts) == len(stream_file.parts) == 2
+                compare_files(f, stream_file)
+                for part in f.parts + stream_file.parts:
+                    assert not part.channels
 
             # change the value of an existing attribute
             f.parts[0].header["foo"] = "foo0!"
@@ -1118,6 +1248,69 @@ class TestUnittest(unittest.TestCase):
         if os.path.isfile(outfilename):
             os.remove(outfilename)
 
+    def test_noncontiguous_channels(self):
+        # Non-contiguous numpy arrays must be written using their own strides
+        # (issue #1929).
+
+        h, w, n = 4, 6, 3
+        stack = np.arange(h * w * n, dtype=np.float32).reshape(h, w, n)
+
+        # 2D channels sliced out of the last axis of one array
+        channels = {f"chan{i}": stack[:, :, i] for i in range(n)}
+        
+        # A transposed (Fortran-order) 2D view
+        channels["transposed"] = np.asfortranarray(stack[:, :, 0])
+
+        header = {"compression": OpenEXR.RLE_COMPRESSION,
+                 "type": OpenEXR.scanlineimage}
+
+        outfilename = mktemp_outfilename()
+        try:
+            # Copy the given dict because OpenEXR will modify it.
+            # The following assertions need the original channels dict.
+            with OpenEXR.File(header, dict(channels)) as outfile:
+                outfile.write(outfilename)
+
+            with OpenEXR.File(outfilename) as infile:
+                for name, pixels in channels.items():
+                    np.testing.assert_array_equal(
+                        infile.channels()[name].pixels, pixels, err_msg=name
+                    )
+        finally:
+            if os.path.isfile(outfilename):
+                os.remove(outfilename)
+
+    def test_noncontiguous_rgb_channels(self):
+        # The R, G, B (and A) components of a 3D array are found
+        # through the array's channel-axis stride, not the item size.
+        h, w = 4, 6
+        chw = np.arange(3 * h * w, dtype=np.float32).reshape(3, h, w)
+        every_other = np.arange(h * w * 6, dtype=np.float32).reshape(h, w, 6)
+        rgba = np.arange(h * w * 4, dtype=np.float32).reshape(h, w, 4)
+
+        arrays = {
+            "chw_transposed": chw.transpose(1, 2, 0),   # strides[2] = h*w*4
+            "strided_components": every_other[:, :, ::2],  # strides[2] = 8
+            "rgb_from_rgba": rgba[:, :, :3],
+            "rgba": rgba,
+        }
+
+        header = {"compression": OpenEXR.RLE_COMPRESSION,
+                "type": OpenEXR.scanlineimage}
+
+        for name, pixels in arrays.items():
+            key = "RGBA" if pixels.shape[2] == 4 else "RGB"
+            outfilename = mktemp_outfilename()
+            try:
+                with OpenEXR.File(header, {key: pixels}) as outfile:
+                    outfile.write(outfilename)
+
+                with OpenEXR.File(outfilename) as infile:
+                    np.testing.assert_array_equal(
+                        infile.channels()[key].pixels, pixels, err_msg=name)
+            finally:
+                if os.path.isfile(outfilename):
+                    os.remove(outfilename)
 
 if __name__ == '__main__':
     unittest.main()
