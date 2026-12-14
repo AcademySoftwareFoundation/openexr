@@ -797,6 +797,12 @@ extract_attr_bytes(
             ctxt, EXR_ERR_INVALID_ATTR,
             "Attribute '%s': Invalid size (%d) for type_hint.", aname, hint_length);
 
+    if ((size_t) hint_length > (size_t) attrsz - sizeof (uint32_t))
+        return ctxt->print_error (
+            ctxt, EXR_ERR_INVALID_ATTR,
+            "Attribute '%s': Invalid size (%d) for type_hint in attribute of size %d.",
+            aname, hint_length, attrsz);
+
     bytes_length = attrsz - sizeof(uint32_t) - hint_length;
 
     rv = exr_attr_bytes_init(ctxt, attrdata, (size_t)hint_length, bytes_length);

@@ -117,7 +117,16 @@ BytesAttribute::readValueFrom (
     unsigned int hintLength = 0;
     Xdr::read<StreamIO> (is, hintLength);
 
-    if (size < static_cast<int>(sizeof(hintLength) + hintLength))
+    //
+    // Compare the type string length against the attribute size in 64 bit
+    // arithmetic. The sum of sizeof (hintLength) and hintLength does not
+    // fit in an int, and narrowing it to int wraps the comparison, so a
+    // hint length close to UINT_MAX would otherwise be accepted.
+    //
+
+    if (static_cast<int64_t> (sizeof (hintLength)) +
+            static_cast<int64_t> (hintLength) >
+        static_cast<int64_t> (size))
         THROW (IEX_NAMESPACE::InputExc,
                "Invalid bytes attribute type string length: " << hintLength);
 
@@ -125,7 +134,8 @@ BytesAttribute::readValueFrom (
     if (hintLength)
         Xdr::read<StreamIO> (is, &typeHint[0], hintLength);
 
-    const int dataSize = size - sizeof(hintLength) - hintLength;
+    const int dataSize = size - static_cast<int> (sizeof (hintLength)) -
+                         static_cast<int> (hintLength);
     _data.resizeErase (dataSize);
 
     // NOTE that readUnsignedChars will not propagate any error value

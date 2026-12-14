@@ -11,6 +11,7 @@
 #include "ImfHeader.h"
 #include "ImfInputFile.h"
 #include "ImfOutputFile.h"
+#include "ImfStdIO.h"
 #include "ImfVersion.h"
 #include <Imath/half.h>
 
@@ -458,6 +459,58 @@ channelList ()
 }
 
 void
+bytesTypeHintLength ()
+{
+    cout << "bytes attribute type hint length" << endl;
+
+    //
+    // A bytes attribute holds a 32 bit type string length, then the type
+    // string, then the data. A length that leaves no room for the type
+    // string inside the attribute has to be rejected: 0xfffffffc makes
+    // sizeof (hintLength) + hintLength wrap to zero once the sum is
+    // narrowed to int, and the reader would then resize typeHint to
+    // almost 4 GB and derive a data size larger than the attribute.
+    //
+
+    const char oversized[12] = {
+        '\xfc', '\xff', '\xff', '\xff', 0, 0, 0, 0, 0, 0, 0, 0};
+
+    StdISStream is;
+    is.str (string (oversized, sizeof (oversized)));
+
+    bool caught = false;
+
+    try
+    {
+        BytesAttribute a;
+        a.readValueFrom (is, static_cast<int> (sizeof (oversized)), 2);
+    }
+    catch (const IEX_NAMESPACE::InputExc&)
+    {
+        caught = true;
+    }
+
+    assert (caught);
+
+    //
+    // A type string length that does fit is still read as before.
+    //
+
+    const char wellFormed[12] = {4, 0, 0, 0, 'j', 's', 'o', 'n', 1, 2, 3, 4};
+
+    StdISStream is2;
+    is2.str (string (wellFormed, sizeof (wellFormed)));
+
+    BytesAttribute b;
+    b.readValueFrom (is2, static_cast<int> (sizeof (wellFormed)), 2);
+
+    assert (b.typeHint == "json");
+    assert (b.size () == 4u);
+    assert (b.data ()[0] == 1);
+    assert (b.data ()[3] == 4);
+}
+
+void
 longNames (
     const Array2D<float>& pf1, const char fileName[], int width, int height)
 {
@@ -603,6 +656,7 @@ testAttributes (const std::string& tempDir)
 
         writeReadAttr (pf, filename.c_str (), W, H);
         channelList ();
+        bytesTypeHintLength ();
         longNames (pf, filename.c_str (), W, H);
 
         print_type (OPENEXR_IMF_NAMESPACE::TypedAttribute<int> ());
