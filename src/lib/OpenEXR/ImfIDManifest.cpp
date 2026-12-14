@@ -666,6 +666,24 @@ IDManifest::serialize (std::vector<char>& data) const
                  i != _manifest[m]._table.end ();
                  ++i)
             {
+                //
+                // the loops that size and then write the table below index
+                // every entry up to the declared component count, so an
+                // entry holding fewer strings than that would be read
+                // beyond its end
+                //
+
+                if (i->second.size () != _manifest[m]._components.size ())
+                {
+                    THROW (
+                        IEX_NAMESPACE::ArgExc,
+                        "Entry for ID "
+                            << i->first << " in ID manifest has "
+                            << i->second.size ()
+                            << " component(s), but the channel group declares "
+                            << _manifest[m]._components.size ());
+                }
+
                 // over each string in the mapping
 
                 for (size_t s = 0; s < i->second.size (); ++s)
