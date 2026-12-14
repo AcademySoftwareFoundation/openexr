@@ -227,7 +227,7 @@ testReadWriteManifest (const string& tempDir)
 void
 testDoingBadThings ()
 {
-    for (int i = 0; i <= 6; ++i)
+    for (int i = 0; i <= 8; ++i)
     {
         IDManifest                        mfst;
         IDManifest::ChannelGroupManifest& idGroup = mfst.add ("id");
@@ -266,6 +266,25 @@ testDoingBadThings ()
                 }
                 case 6: {
                     idGroup.insert ("noHashSchemeSetSoHashMustBeProvided");
+                    break;
+                }
+                case 7: {
+                    //
+                    // the final entry is left short of components: nothing
+                    // starts another entry, so only serialize can catch it
+                    //
+                    idGroup << 1 << "notEnoughComponentsAdded";
+                    vector<char> data;
+                    mfst.serialize (data);
+                    break;
+                }
+                case 8: {
+                    //
+                    // operator[] creates an entry with no components at all
+                    //
+                    idGroup[1].clear ();
+                    vector<char> data;
+                    mfst.serialize (data);
                     break;
                 }
             }
