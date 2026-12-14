@@ -5,12 +5,12 @@
 # https://git-scm.com/docs/gitignore#_pattern_format
 
 # Default owners for everything not matched by a later rule
-*                               @AcademySoftwareFoundation/openexr-committers
+*                               @AcademySoftwareFoundation/openexr-maintainers
 
 # @palemieux reviews HTJ2K:
-/src/lib/OpenEXRCore/internal_ht*  @palemieux @AcademySoftwareFoundation/openexr-committers
+/src/lib/OpenEXRCore/internal_ht*  @palemieux @AcademySoftwareFoundation/openexr-maintainers
 
 # @jfpanisset reviews the CI/build:
-/.github/                       @jfpanisset @AcademySoftwareFoundation/openexr-committers
-/cmake/                         @jfpanisset @AcademySoftwareFoundation/openexr-committers
-CMakeLists.txt                  @jfpanisset @AcademySoftwareFoundation/openexr-committers
+/.github/                       @jfpanisset @AcademySoftwareFoundation/openexr-maintainers
+/cmake/                         @jfpanisset @AcademySoftwareFoundation/openexr-maintainers
+CMakeLists.txt                  @jfpanisset @AcademySoftwareFoundation/openexr-maintainers
