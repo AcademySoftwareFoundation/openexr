@@ -5,24 +5,23 @@
 
 #pragma once
 
-#ifndef INCLUDE_TestImageDir_h_
-#    define INCLUDE_TestImageDir_h_ 1
+#include <cstdlib>
+#include <fstream>
+#include <stdexcept>
+#include <string>
 
-#    include <cstdio>
-#    include <cstdlib>
-#    include <fstream>
-#    include <string>
+// The CMake build sets ILM_IMF_TEST_IMAGEDIR to the source image directory.
+// Builds that do not set it read the images from the current directory.
+// OPENEXR_TEST_IMAGEDIR overrides both at run time, for example to point at
+// an installed copy from a distribution test package.
+#ifndef ILM_IMF_TEST_IMAGEDIR
+#    define ILM_IMF_TEST_IMAGEDIR ""
+#endif
 
-// The build sets ILM_IMF_TEST_IMAGEDIR to the source image directory.
-// OPENEXR_TEST_IMAGEDIR overrides it at run time, for example to point at an
-// installed copy from a distribution test package.
-#    ifndef ILM_IMF_TEST_IMAGEDIR
-#        error "ILM_IMF_TEST_IMAGEDIR must be defined by the build"
-#    endif
-
-// Directory holding the bundled test images, with a trailing separator.
-// The directory is checked once. A wrong directory exits unsuccessfully
-// instead of letting a missing file be mistaken for a passing test.
+// Directory holding the bundled test images, with a trailing separator, or
+// empty for the current directory. A wrong directory throws so that a
+// missing file cannot be mistaken for a passing test. std::runtime_error,
+// not an Iex exception, so negative tests that catch Iex types miss it.
 inline const std::string&
 testImageDir ()
 {
@@ -30,9 +29,9 @@ testImageDir ()
         const char* env = std::getenv ("OPENEXR_TEST_IMAGEDIR");
         std::string d   = (env && *env) ? env : ILM_IMF_TEST_IMAGEDIR;
         if (!d.empty () && d.back () != '/'
-#    ifdef _WIN32
+#ifdef _WIN32
             && d.back () != '\\'
-#    endif
+#endif
         )
         {
             d += '/';
@@ -40,11 +39,9 @@ testImageDir ()
         std::ifstream probe (d + "comp_none.exr", std::ios::binary);
         if (!probe)
         {
-            std::fprintf (
-                stderr,
-                "test image directory %s does not contain comp_none.exr\n",
-                d.c_str ());
-            std::exit (EXIT_FAILURE);
+            throw std::runtime_error (
+                "test image directory '" + d +
+                "' does not contain comp_none.exr");
         }
         return d;
     }();
@@ -60,10 +57,7 @@ testImagePath (const char* name)
     std::ifstream probe (path, std::ios::binary);
     if (!probe)
     {
-        std::fprintf (stderr, "test image %s not found\n", path.c_str ());
-        std::exit (EXIT_FAILURE);
+        throw std::runtime_error ("test image " + path + " not found");
     }
     return path;
 }
-
-#endif

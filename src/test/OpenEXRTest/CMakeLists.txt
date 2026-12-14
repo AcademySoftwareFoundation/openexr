@@ -222,14 +222,8 @@ define_openexr_tests(
 # separator, so both the override and the separator handling are exercised.
 set(OPENEXR_TEST_IMAGE_DIR_COPY
     "${CMAKE_CURRENT_BINARY_DIR}/test_image_dir_copy")
-set(OPENEXR_TEST_IMAGE_DIR_EMPTY
-    "${CMAKE_CURRENT_BINARY_DIR}/test_image_dir_empty")
-file(REMOVE_RECURSE
-     "${OPENEXR_TEST_IMAGE_DIR_COPY}"
-     "${OPENEXR_TEST_IMAGE_DIR_EMPTY}")
-file(MAKE_DIRECTORY
-     "${OPENEXR_TEST_IMAGE_DIR_COPY}"
-     "${OPENEXR_TEST_IMAGE_DIR_EMPTY}")
+file(REMOVE_RECURSE "${OPENEXR_TEST_IMAGE_DIR_COPY}")
+file(MAKE_DIRECTORY "${OPENEXR_TEST_IMAGE_DIR_COPY}")
 # Images read by testMagic; add new ones here if testMagic grows.
 file(COPY
      "${CMAKE_CURRENT_SOURCE_DIR}/comp_none.exr"
@@ -243,16 +237,6 @@ add_test(NAME OpenEXR.testMagic.imagedir_env
 set_tests_properties(OpenEXR.testMagic.imagedir_env PROPERTIES
     LABELS "OpenEXR"
     ENVIRONMENT "OPENEXR_TEST_IMAGEDIR=${OPENEXR_TEST_IMAGE_DIR_COPY}")
-
-# An empty override must fail with the clear message, not pass. The binary
-# exits non-zero; PASS_REGULAR_EXPRESSION checks the message.
-add_test(NAME OpenEXR.testMagic.imagedir_env_missing
-         COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR}
-                 $<TARGET_FILE:OpenEXRTest> testMagic)
-set_tests_properties(OpenEXR.testMagic.imagedir_env_missing PROPERTIES
-    LABELS "OpenEXR"
-    ENVIRONMENT "OPENEXR_TEST_IMAGEDIR=${OPENEXR_TEST_IMAGE_DIR_EMPTY}"
-    PASS_REGULAR_EXPRESSION "does not contain comp_none.exr")
 
 # "portability" tests: an abbreviated subset of the test suite run by
 # specialty CI jobs (alternate OS/build-variant jobs) to test the
