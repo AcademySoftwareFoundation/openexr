@@ -131,6 +131,8 @@
 
 ### Merged Pull Requests
 
+* [2947](https://github.com/AcademySoftwareFoundation/openexr/pull/2947)
+  Check entry component counts in IDManifest::serialize() (by @Dilshad-Tanvi)
 * [2941](https://github.com/AcademySoftwareFoundation/openexr/pull/2941)
   Support the deepImageState attribute in the Python bindings (by @quatrecentdouze/tlmreact)
 * [2935](https://github.com/AcademySoftwareFoundation/openexr/pull/2935)
@@ -155,6 +157,10 @@
   Update .bazelversion (by @Vertexwahn/Vertexwahn)
 * [2899](https://github.com/AcademySoftwareFoundation/openexr/pull/2899)
   Binary search for channels and attributes (by @kdt3rd/Kimball Thurston)
+* [2898](https://github.com/AcademySoftwareFoundation/openexr/pull/2898)
+  Make the Coverage workflow and its Codecov upload more robust (by @cary-ilm/Cary Phillips)
+* [2897](https://github.com/AcademySoftwareFoundation/openexr/pull/2897)
+  Add gcovr-based code coverage: a cmake target and a Codecov CI report (by @cary-ilm/Cary Phillips)
 * [2887](https://github.com/AcademySoftwareFoundation/openexr/pull/2887)
   Check for failed libdeflate decompressor allocation in ZIP decode (by @cary-ilm/Cary Phillips)
 * [2883](https://github.com/AcademySoftwareFoundation/openexr/pull/2883)
@@ -163,12 +169,18 @@
   Fill yTileCoords slices tile-relative in InputFile tiled reads (by @Dilshad-Tanvi)
 * [2878](https://github.com/AcademySoftwareFoundation/openexr/pull/2878)
   Fix heap overflows in ScanLineInputFile::readPixels(frameBuffer, ...) (by @Dilshad-Tanvi)
+* [2877](https://github.com/AcademySoftwareFoundation/openexr/pull/2877)
+  ci: modernize SonarCloud/Valgrind settings (by @cary-ilm/Cary Phillips)
 * [2875](https://github.com/AcademySoftwareFoundation/openexr/pull/2875)
   Don't cache a partially parsed HTJ2K channel map (by @Dilshad-Tanvi)
 * [2874](https://github.com/AcademySoftwareFoundation/openexr/pull/2874)
   Using strides during writing to support noncontiguous channel arrays (by @jbaronlis)
 * [2859](https://github.com/AcademySoftwareFoundation/openexr/pull/2859)
   Copy non-contiguous numpy arrays before writing in the Python bindings (by @Dilshad-Tanvi)
+* [2841](https://github.com/AcademySoftwareFoundation/openexr/pull/2841)
+  ci: fix and modernize the SonarCloud coverage analysis (by @cary-ilm/Cary Phillips)
+* [2693](https://github.com/AcademySoftwareFoundation/openexr/pull/2693)
+  oss-fuzz: stop vendoring OpenJPH master; build PR source, not main repo (by @cary-ilm/Cary Phillips)
 
 ### Merged Documentation Pull Requests
 
@@ -189,14 +201,22 @@
 
 ### Merged Workflow Pull Requests
 
+* [2949](https://github.com/AcademySoftwareFoundation/openexr/pull/2949)
+  move codecov.yml to .github (by @cary-ilm/Cary Phillips)
+* [2920](https://github.com/AcademySoftwareFoundation/openexr/pull/2920)
+  Run premerge CI on merge_group events (by @cary-ilm/Cary Phillips)
 * [2917](https://github.com/AcademySoftwareFoundation/openexr/pull/2917)
   CI: prefer pre-installed dependencies in /usr/local on all macOS builds (by @cary-ilm/Cary Phillips)
 * [2916](https://github.com/AcademySoftwareFoundation/openexr/pull/2916)
   Generate SLSA provenance for release artifacts (by @cary-ilm/Cary Phillips)
+* [2915](https://github.com/AcademySoftwareFoundation/openexr/pull/2915)
+  Scorecard: pass a token that can read branch protection (by @cary-ilm/Cary Phillips)
 * [2908](https://github.com/AcademySoftwareFoundation/openexr/pull/2908)
   Bump the python-module-deps group with 5 updates (by @app/dependabot)
 * [2901](https://github.com/AcademySoftwareFoundation/openexr/pull/2901)
   Bazel: Improve caching (by @Vertexwahn/Vertexwahn)
+* [2895](https://github.com/AcademySoftwareFoundation/openexr/pull/2895)
+  Don't run push CI for dependabot branches (by @cary-ilm/Cary Phillips)
 * [2893](https://github.com/AcademySoftwareFoundation/openexr/pull/2893)
   Bump msys2/setup-msys2 from 2.33.0 to 2.34.0 in the actions-deps group (by @app/dependabot)
 * [2892](https://github.com/AcademySoftwareFoundation/openexr/pull/2892)
