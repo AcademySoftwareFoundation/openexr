@@ -57,6 +57,8 @@ reconstruct (uint8_t* buf, const uint64_t outSize)
     __m128i *             vBuf, vPrev;
     uint8_t               prev;
 
+    if (outSize == 0) return;
+
     /*
      * The first element doesn't have its high bit flipped during compression,
      * so it must not be flipped here.  To make the SIMD loop nice and
@@ -75,13 +77,11 @@ reconstruct (uint8_t* buf, const uint64_t outSize)
         d = _mm_add_epi8 (d, _mm_slli_si128 (d, 2));
         d = _mm_add_epi8 (d, _mm_slli_si128 (d, 4));
         d = _mm_add_epi8 (d, _mm_slli_si128 (d, 8));
-        d = _mm_add_epi8 (d, vPrev);
 
-        _mm_storeu_si128 (vBuf++, d);
-
-        // Broadcast the high byte in our result to all lanes of the prev
-        // value for the next iteration.
-        vPrev = _mm_shuffle_epi8 (d, shuffleMask);
+        /* Broadcast local carry off the loop-carried vPrev critical path. */
+        __m128i dCarry = _mm_shuffle_epi8 (d, shuffleMask);
+        _mm_storeu_si128 (vBuf++, _mm_add_epi8 (d, vPrev));
+        vPrev = _mm_add_epi8 (vPrev, dCarry);
     }
 
     prev = _mm_extract_epi8 (vPrev, 15);
@@ -98,19 +98,20 @@ reconstruct (uint8_t* buf, const uint64_t outSize)
 {
     static const uint64_t bytesPerChunk = sizeof (uint8x16_t);
     const uint64_t        vOutSize      = outSize / bytesPerChunk;
-    const uint8x16_t      c             = vdupq_n_u8 (-128);
-    const uint8x16_t      shuffleMask   = vdupq_n_u8 (15);
+    const uint8x16_t      c             = vdupq_n_u8 ((uint8_t) -128);
     const uint8x16_t      zero          = vdupq_n_u8 (0);
     uint8_t*              vBuf;
     uint8x16_t            vPrev;
     uint8_t               prev;
+
+    if (outSize == 0) return;
 
     /*
      * The first element doesn't have its high bit flipped during compression,
      * so it must not be flipped here.  To make the SIMD loop nice and
      * uniform, we pre-flip the bit so that the loop will unflip it again.
      */
-    buf[0] += -128;
+    buf[0] += (uint8_t) -128;
     vBuf  = buf;
     vPrev = vdupq_n_u8 (0);
 
@@ -123,14 +124,12 @@ reconstruct (uint8_t* buf, const uint64_t outSize)
         d = vaddq_u8 (d, vextq_u8 (zero, d, 16 - 2));
         d = vaddq_u8 (d, vextq_u8 (zero, d, 16 - 4));
         d = vaddq_u8 (d, vextq_u8 (zero, d, 16 - 8));
-        d = vaddq_u8 (d, vPrev);
 
-        vst1q_u8 (vBuf, d);
+        /* Broadcast local carry off the loop-carried vPrev critical path. */
+        uint8x16_t dCarry = vdupq_laneq_u8 (d, 15);
+        vst1q_u8 (vBuf, vaddq_u8 (d, vPrev));
         vBuf += sizeof (uint8x16_t);
-
-        // Broadcast the high byte in our result to all lanes of the prev
-        // value for the next iteration.
-        vPrev = vqtbl1q_u8 (d, shuffleMask);
+        vPrev = vaddq_u8 (vPrev, dCarry);
     }
 
     prev = vgetq_lane_u8 (vPrev, 15);
@@ -258,6 +257,59 @@ void
 internal_zip_deconstruct_bytes (
     uint8_t* scratch, const uint8_t* source, const uint64_t count)
 {
+#if defined(IMF_HAVE_NEON_ARM64)
+    if (count == 0) return;
+
+    const uint64_t   half    = (count + 1) / 2;
+    const uint64_t   vChunks = count / 32;
+    const uint8x16_t c128    = vdupq_n_u8 (128);
+    uint8x16_t       prevE   = vdupq_n_u8 (0);
+    uint8x16_t       prevO   = vdupq_n_u8 (0);
+    uint8_t*         t1      = scratch;
+    uint8_t*         t2      = scratch + half;
+    const uint8_t*   raw     = source;
+
+    /* Single-pass fused deinterleave and byte-delta prediction. */
+    for (uint64_t i = 0; i < vChunks; ++i)
+    {
+        uint8x16x2_t v      = vld2q_u8 (raw);
+        uint8x16_t   e      = v.val[0];
+        uint8x16_t   o      = v.val[1];
+        uint8x16_t   eDelta = vaddq_u8 (vsubq_u8 (e, vextq_u8 (prevE, e, 15)), c128);
+        uint8x16_t   oDelta = vaddq_u8 (vsubq_u8 (o, vextq_u8 (prevO, o, 15)), c128);
+
+        prevE = e;
+        prevO = o;
+        vst1q_u8 (t1, eDelta);
+        vst1q_u8 (t2, oDelta);
+        raw += 32;
+        t1 += 16;
+        t2 += 16;
+    }
+
+    uint8_t              pe   = vgetq_lane_u8 (prevE, 15);
+    uint8_t              po   = vgetq_lane_u8 (prevO, 15);
+    const uint8_t* const stop = source + count;
+    while (raw < stop)
+    {
+        uint8_t ce = *(raw++);
+        *(t1++)    = (uint8_t) (ce - pe + 128);
+        pe         = ce;
+        if (raw < stop)
+        {
+            uint8_t co = *(raw++);
+            *(t2++)    = (uint8_t) (co - po + 128);
+            po         = co;
+        }
+    }
+
+    /* Restore first byte and bridge the delta across the even/odd half boundary. */
+    scratch[0] = source[0];
+    if (count > 1)
+    {
+        scratch[half] = (uint8_t) (source[1] - pe + 128);
+    }
+#else
     int            p;
     uint8_t*       t1   = scratch;
     uint8_t*       t2   = t1 + (count + 1) / 2;
@@ -283,6 +335,7 @@ internal_zip_deconstruct_bytes (
         t1[0] = (uint8_t) d;
         ++t1;
     }
+#endif
 }
 
 /**************************************/
