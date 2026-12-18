@@ -1640,6 +1640,53 @@ testHUF (const std::string& tempdir)
     {
         EXRCORE_TEST (decode.h[i] == p.h[i]);
     }
+
+    //
+    // A corrupt encoding table must be rejected while it is parsed, not
+    // fed to the decode table half-initialized: hufUnpackEncTable() exits
+    // early (before canonicalizing the table or updating the input
+    // pointer / bit count) on a truncated table and on a zero-run that
+    // overshoots [im, iM], so those results have to be checked.
+    //
+    {
+        // truncated table: the first symbol claims length 1, then the
+        // input ends mid-symbol
+        std::vector<uint8_t> bad (22, 0);
+        uint32_t              iM = 100;
+        uint32_t              nBits = 16;
+        std::memcpy (bad.data () + 4, &iM, 4);
+        std::memcpy (bad.data () + 12, &nBits, 4);
+        bad[20] = 0x04; // first 6 bits: raw code length 1
+        EXRCORE_TEST_RVAL_FAIL (
+            EXR_ERR_OUT_OF_MEMORY,
+            internal_huf_decompress (
+                NULL,
+                bad.data (),
+                bad.size (),
+                decode.h.data (),
+                4,
+                hspare.data (),
+                dsize));
+
+        // zero-run overshooting the symbol range
+        std::vector<uint8_t> bad2 (23, 0);
+        iM    = 10;
+        nBits = 16;
+        std::memcpy (bad2.data () + 4, &iM, 4);
+        std::memcpy (bad2.data () + 12, &nBits, 4);
+        bad2[20] = 0xFC; // first 6 bits: LONG_ZEROCODE_RUN
+        bad2[21] = 0xFF; // 8-bit run length 63 -> zerun 69 > iM + 1
+        EXRCORE_TEST_RVAL_FAIL (
+            EXR_ERR_CORRUPT_CHUNK,
+            internal_huf_decompress (
+                NULL,
+                bad2.data (),
+                bad2.size (),
+                decode.h.data (),
+                8,
+                hspare.data (),
+                dsize));
+    }
 }
 
 ////////////////////////////////////////
