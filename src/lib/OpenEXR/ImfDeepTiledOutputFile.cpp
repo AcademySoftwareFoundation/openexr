@@ -990,6 +990,17 @@ TileBufferTask::execute ()
             _tileBuffer->sampleCountTableSize = _ofd->maxSampleCountTableSize;
             _tileBuffer->sampleCountTablePtr =
                 _tileBuffer->sampleCountTableBuffer;
+
+            //
+            // The buffer is recycled between tiles, so the bytes past this
+            // tile's tableDataSize still hold the previous tile's sample
+            // counts; clear them so the fixed-size chunk written to the file
+            // cannot contain data of a previous tile.
+            //
+            memset (
+                _tileBuffer->sampleCountTableBuffer + tableDataSize,
+                0,
+                _ofd->maxSampleCountTableSize - tableDataSize);
         }
 
         //
