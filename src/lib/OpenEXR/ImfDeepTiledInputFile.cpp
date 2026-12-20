@@ -728,7 +728,7 @@ DeepTiledInputFile::totalTiles () const
     // Calculate the total number of tiles in the file
     //
 
-    int numAllTiles = 0;
+    uint64_t numAllTiles = 0;
 
     switch (levelMode ())
     {
@@ -736,7 +736,7 @@ DeepTiledInputFile::totalTiles () const
         case MIPMAP_LEVELS:
 
             for (int i_l = 0; i_l < numLevels (); ++i_l)
-                numAllTiles += numXTiles (i_l) * numYTiles (i_l);
+                numAllTiles += static_cast<uint64_t> (numXTiles (i_l)) * static_cast<uint64_t> (numYTiles (i_l));
 
             break;
 
@@ -744,7 +744,7 @@ DeepTiledInputFile::totalTiles () const
 
             for (int i_ly = 0; i_ly < numYLevels (); ++i_ly)
                 for (int i_lx = 0; i_lx < numXLevels (); ++i_lx)
-                    numAllTiles += numXTiles (i_lx) * numYTiles (i_ly);
+                    numAllTiles += static_cast<uint64_t> (numXTiles (i_lx)) * static_cast<uint64_t> (numYTiles (i_ly));
 
             break;
 
@@ -799,7 +799,7 @@ DeepTiledInputFile::getTileOrder (int dx[], int dy[], int lx[], int ly[]) const
             throw IEX_NAMESPACE::ArgExc ("Unknown LineOrder.");
     }
 
-    size_t numAllTiles = 0;
+    uint64_t numAllTiles = 0;
     int numX = numXLevels ();
     int numY = numYLevels ();
 
@@ -808,13 +808,13 @@ DeepTiledInputFile::getTileOrder (int dx[], int dy[], int lx[], int ly[]) const
         case ONE_LEVEL:
         case MIPMAP_LEVELS:
             for (int i_l = 0; i_l < numY; ++i_l)
-                numAllTiles += size_t (numXTiles (i_l)) * size_t (numYTiles (i_l));
+                numAllTiles += static_cast<uint64_t> (numXTiles (i_l)) * static_cast<uint64_t> (numYTiles (i_l));
             break;
 
         case RIPMAP_LEVELS:
             for (int i_ly = 0; i_ly < numY; ++i_ly)
                 for (int i_lx = 0; i_lx < numX; ++i_lx)
-                    numAllTiles += size_t (numXTiles (i_lx)) * size_t (numYTiles (i_ly));
+                    numAllTiles += static_cast<uint64_t> (numXTiles (i_lx)) * static_cast<uint64_t> (numYTiles (i_ly));
             break;
 
         default:
