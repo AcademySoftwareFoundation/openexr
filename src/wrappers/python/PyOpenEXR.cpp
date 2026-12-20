@@ -3090,7 +3090,7 @@ namespace
 
 }
 
-PYBIND11_MODULE(OpenEXR, m)
+PYBIND11_MODULE(_OpenEXR, m)
 {
     using namespace py::literals;
     using ConstIterator = IDManifest::ChannelGroupManifest::ConstIterator; 

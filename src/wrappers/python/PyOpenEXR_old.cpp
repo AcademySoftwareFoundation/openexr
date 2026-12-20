@@ -1044,7 +1044,7 @@ InputFile_Repr (PyObject* self)
 }
 
 static PyTypeObject InputFile_Type = {
-    PyVarObject_HEAD_INIT (&PyType_Type, 0) "OpenEXR.InputFile",
+    PyVarObject_HEAD_INIT (&PyType_Type, 0) "OpenEXR._OpenEXR.InputFile",
     sizeof (InputFileC),
     0,
     (destructor) InputFile_dealloc,
@@ -1354,7 +1354,7 @@ OutputFile_Repr (PyObject* self)
 }
 
 static PyTypeObject OutputFile_Type = {
-    PyVarObject_HEAD_INIT (&PyType_Type, 0) "OpenEXR.OutputFile",
+    PyVarObject_HEAD_INIT (&PyType_Type, 0) "OpenEXR._OpenEXR.OutputFile",
     sizeof (OutputFileC),
     0,
     (destructor) OutputFile_dealloc,
