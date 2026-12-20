@@ -268,6 +268,90 @@ class TestUnittest(unittest.TestCase):
                 k.perfsPerFrame == perfsPerFrame and
                 k.perfsPerCount == perfsPerCount)
 
+    def test_timecode_packing_enum(self):
+
+        Packing = OpenEXR.TimeCode.Packing
+        assert Packing.TV60_PACKING != Packing.TV50_PACKING
+        assert Packing.TV50_PACKING != Packing.FILM24_PACKING
+        assert Packing.TV60_PACKING != Packing.FILM24_PACKING
+
+    def test_timecode_time_and_flags(self):
+
+        # dropFrame and colorFrame are left off: FILM24 packing drops
+        # both and TV50 packing drops dropFrame, so they would not
+        # survive a round trip through every packing.
+        hours = 12
+        minutes = 34
+        seconds = 56
+        frame = 23
+        dropFrame = False
+        colorFrame = False
+        fieldPhase = True
+        bgf0 = True
+        bgf1 = False
+        bgf2 = True
+
+        t = OpenEXR.TimeCode(hours, minutes, seconds, frame,
+                             dropFrame, colorFrame, fieldPhase,
+                             bgf0, bgf1, bgf2,
+                             1, 2, 3, 4, 5, 6, 7, 8)
+
+        Packing = OpenEXR.TimeCode.Packing
+        for packing in (Packing.TV60_PACKING,
+                        Packing.TV50_PACKING,
+                        Packing.FILM24_PACKING):
+            value = t.timeAndFlags(packing)
+            u = OpenEXR.TimeCode()
+            u.setTimeAndFlags(value, packing)
+            assert (u.hours == hours and
+                    u.minutes == minutes and
+                    u.seconds == seconds and
+                    u.frame == frame and
+                    u.dropFrame == dropFrame and
+                    u.colorFrame == colorFrame and
+                    u.fieldPhase == fieldPhase and
+                    u.bgf0 == bgf0 and
+                    u.bgf1 == bgf1 and
+                    u.bgf2 == bgf2), packing
+
+        # The default packing is TV60, as in C++.
+        assert t.timeAndFlags() == t.timeAndFlags(Packing.TV60_PACKING)
+        u = OpenEXR.TimeCode()
+        u.setTimeAndFlags(t.timeAndFlags())
+        assert u == OpenEXR.TimeCode(hours, minutes, seconds, frame,
+                                     dropFrame, colorFrame, fieldPhase,
+                                     bgf0, bgf1, bgf2,
+                                     0, 0, 0, 0, 0, 0, 0, 0)
+
+        # Signatures must not leak raw C++ type names.
+        assert "::" not in OpenEXR.TimeCode.timeAndFlags.__doc__
+        assert "::" not in OpenEXR.TimeCode.setTimeAndFlags.__doc__
+
+    def test_timecode_binary_group(self):
+
+        # Each of the 8 binary groups is 4 bits of userData; group 1 is
+        # the least significant nibble.
+        t = OpenEXR.TimeCode()
+        values = {group: (group * 3) % 16 for group in range(1, 9)}
+        for group, value in values.items():
+            t.setBinaryGroup(group, value)
+
+        # Read back after all writes, so a group that overwrites its
+        # neighbours is caught.
+        for group, value in values.items():
+            assert t.binaryGroup(group) == value, group
+
+        expected = sum(value << (4 * (group - 1))
+                       for group, value in values.items())
+        assert t.userData == expected
+
+        # Groups are numbered 1 to 8, as in C++.
+        for group in (0, 9):
+            with self.assertRaises(Exception):
+                t.binaryGroup(group)
+            with self.assertRaises(Exception):
+                t.setBinaryGroup(group, 1)
+
     def test_empty_header(self):
 
         # Construct a file from scratch and write it.
