@@ -511,7 +511,7 @@ testReadDeep (const std::string& tempdir)
 static exr_result_t
 packDeepScanline (exr_encode_pipeline_t* encode)
 {
-    uint8_t*       dst    = encode->packed_buffer;
+    uint8_t*       dst    = static_cast<uint8_t*> (encode->packed_buffer);
     const int32_t* counts = encode->sample_count_table;
     size_t         packed = 0;
 
@@ -594,11 +594,15 @@ testWriteDeep (const std::string& tempdir)
             EXRCORE_TEST (cinfo.width == W && cinfo.height == 1);
 
             if (first)
+            {
                 EXRCORE_TEST_RVAL (
                     exr_encoding_initialize (f, partidx, &cinfo, &encoder));
+            }
             else
+            {
                 EXRCORE_TEST_RVAL (
                     exr_encoding_update (f, partidx, &cinfo, &encoder));
+            }
 
             int32_t total = 0;
             for (int x = 0; x < W; ++x)
