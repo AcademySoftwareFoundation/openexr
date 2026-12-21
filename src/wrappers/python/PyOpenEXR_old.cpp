@@ -147,7 +147,7 @@ asBox2i(PyObject* value, const char* minmax, const char* dim)
     return (int) PyLong_AsLong(v);
 }
 
-int
+float
 asBox2f(PyObject* value, const char* minmax, const char* dim)
 {
     PyObject* m = PyObject_GetAttrString (value, minmax);
@@ -732,6 +732,7 @@ dict_from_header (Header h)
     PyObject* pChanFunc  = PyObject_GetAttrString (pModuleImath, "Channel");
     PyObject* pPTFunc    = PyObject_GetAttrString (pModuleImath, "PixelType");
     PyObject* pBoxFunc   = PyObject_GetAttrString (pModuleImath, "Box2i");
+    PyObject* pBox2fFunc = PyObject_GetAttrString (pModuleImath, "Box2f");
     PyObject* pPointFunc = PyObject_GetAttrString (pModuleImath, "point");
     PyObject* pPIFunc = PyObject_GetAttrString (pModuleImath, "PreviewImage");
     PyObject* pLOFunc = PyObject_GetAttrString (pModuleImath, "LineOrder");
@@ -768,6 +769,24 @@ dict_from_header (Header h)
             PyObject* boxArgs = Py_BuildValue ("NN", pt[0], pt[1]);
 
             ob = PyObject_CallObject (pBoxFunc, boxArgs);
+            Py_DECREF (boxArgs);
+            Py_DECREF (ptargs[0]);
+            Py_DECREF (ptargs[1]);
+        }
+        else if (
+            const Box2fAttribute* ta = dynamic_cast<const Box2fAttribute*> (a))
+        {
+            PyObject* ptargs[2];
+            ptargs[0] =
+                Py_BuildValue ("ff", ta->value ().min.x, ta->value ().min.y);
+            ptargs[1] =
+                Py_BuildValue ("ff", ta->value ().max.x, ta->value ().max.y);
+            PyObject* pt[2];
+            pt[0]             = PyObject_CallObject (pV2FFunc, ptargs[0]);
+            pt[1]             = PyObject_CallObject (pV2FFunc, ptargs[1]);
+            PyObject* boxArgs = Py_BuildValue ("NN", pt[0], pt[1]);
+
+            ob = PyObject_CallObject (pBox2fFunc, boxArgs);
             Py_DECREF (boxArgs);
             Py_DECREF (ptargs[0]);
             Py_DECREF (ptargs[1]);
@@ -966,6 +985,7 @@ dict_from_header (Header h)
     Py_DECREF (pChanFunc);
     Py_DECREF (pPTFunc);
     Py_DECREF (pBoxFunc);
+    Py_DECREF (pBox2fFunc);
     Py_DECREF (pPointFunc);
     Py_DECREF (pPIFunc);
     Py_DECREF (pLOFunc);

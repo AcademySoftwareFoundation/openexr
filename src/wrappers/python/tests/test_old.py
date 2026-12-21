@@ -8,6 +8,7 @@
 from __future__ import print_function
 import sys
 import os
+import math
 import random
 from array import array
 
@@ -34,6 +35,7 @@ def test_write_read():
 
     h = OpenEXR.Header(width,height)
     h['b2i'] = Imath.Box2i(Imath.V2i(0, 0), Imath.V2i(10, 10))
+    h['b2f'] = Imath.Box2f(Imath.V2f(0.25, 0.5), Imath.V2f(1.75, 2.5))
     h['v2f'] = Imath.V2f(0.0, 1.0)
     h['li'] = Imath.LineOrder(Imath.LineOrder.RANDOM_Y)
     h['chromaticities'] = Imath.Chromaticities(Imath.V2f(0.0,1.0),Imath.V2i(2.0,3.0),Imath.V2f(4.0,5.0),Imath.V2f(6.0,7.0))
@@ -62,6 +64,8 @@ def test_write_read():
     assert b == i.channel('B')
     assert a == i.channel('A')
     assert ih['b2i'] == h['b2i']
+    assert isinstance(ih['b2f'], Imath.Box2f)
+    assert ih['b2f'] == h['b2f']
     assert ih['v2f'] == h['v2f']
     assert ih['chromaticities'].red == h['chromaticities'].red
     assert ih['chromaticities'].green == h['chromaticities'].green
@@ -74,6 +78,50 @@ def test_write_read():
     assert ih['td'] == h['td']
 
 testList.append(("test_write_read", test_write_read))
+
+def test_fractional_box2f_and_chromaticities():
+    path = f"{test_dir}/write_fractional.exr"
+    h = OpenEXR.Header(4, 4)
+    h['chromaticities'] = Imath.Chromaticities(
+        Imath.V2f(0.64, 0.33),
+        Imath.V2f(0.30, 0.60),
+        Imath.V2f(0.15, 0.06),
+        Imath.V2f(0.3127, 0.3290),
+    )
+    h['b2f'] = Imath.Box2f(Imath.V2f(-0.25, 0.5), Imath.V2f(1.75, 2.5))
+    h['channels'] = {c: Imath.Channel(FLOAT) for c in 'RGB'}
+    px = bytes(4 * 4 * 4)
+    o = OpenEXR.OutputFile(path, h)
+    o.writePixels({'R': px, 'G': px, 'B': px})
+    o.close()
+
+    try:
+        with OpenEXR.File(path) as exr:
+            hdr = exr.header()
+            expected_ch = (0.64, 0.33, 0.30, 0.60, 0.15, 0.06, 0.3127, 0.3290)
+            for got, want in zip(hdr['chromaticities'], expected_ch):
+                assert math.isclose(got, want, rel_tol=1e-6)
+            bmin, bmax = hdr['b2f']
+            assert (float(bmin[0]), float(bmin[1])) == (-0.25, 0.5)
+            assert (float(bmax[0]), float(bmax[1])) == (1.75, 2.5)
+
+        ih = OpenEXR.InputFile(path).header()
+        assert isinstance(ih['b2f'], Imath.Box2f)
+        assert ih['b2f'] == h['b2f']
+        for attr, (wx, wy) in (
+            ('red', (0.64, 0.33)),
+            ('green', (0.30, 0.60)),
+            ('blue', (0.15, 0.06)),
+            ('white', (0.3127, 0.3290)),
+        ):
+            pt = getattr(ih['chromaticities'], attr)
+            assert math.isclose(pt.x, wx, rel_tol=1e-6)
+            assert math.isclose(pt.y, wy, rel_tol=1e-6)
+    finally:
+        if os.path.exists(path):
+            os.remove(path)
+
+testList.append(("test_fractional_box2f_and_chromaticities", test_fractional_box2f_and_chromaticities))
 
 def test_level_modes():
 
