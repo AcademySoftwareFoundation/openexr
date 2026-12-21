@@ -483,6 +483,64 @@ writeRead (
 }
 
 void
+readPartialTileRows (const std::string& tempDir)
+{
+    // A short right and bottom edge, and a missing tile in the middle
+    // of the first requested row.
+    const int tile = 8;
+    const int w    = 36 * tile - 3;
+    const int h    = 6 * tile - 1;
+    const string name = tempDir + "imf_test_partial_rows.exr";
+    Array2D<Rgba> src (h, w), dst (h, w);
+    fillPixels (src, w, h);
+    {
+        Header header (w, h);
+        header.lineOrder () = RANDOM_Y;
+        header.compression () = ZIP_COMPRESSION;
+        TiledRgbaOutputFile out (
+            name.c_str (), header, WRITE_RGBA, tile, tile, ONE_LEVEL);
+        out.setFrameBuffer (&src[0][0], 1, w);
+        for (int y = 0; y < out.numYTiles (); ++y)
+            for (int x = 0; x < out.numXTiles (); ++x)
+                if (x != 2 || y != 1) out.writeTile (x, y);
+    }
+    {
+        TiledRgbaInputFile in (name.c_str ());
+        in.setFrameBuffer (&dst[0][0], 1, w);
+        const int lastX = in.numXTiles () - 1;
+        const int lastY = in.numYTiles () - 1;
+        bool missing = false;
+        try
+        {
+            in.readTiles (1, lastX, 1, lastY);
+        }
+        catch (const IEX_NAMESPACE::InputExc&)
+        {
+            missing = true;
+        }
+        assert (missing);
+
+        // Retry on the same file, skipping the hole. Reversed bounds
+        // must not cause a batch to spill into the next row.
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+                dst[y][x] = Rgba (-1, -1, -1, -1);
+        in.readTiles (lastX, 3, lastY, 1);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+            {
+                const Rgba& p = dst[y][x];
+                const Rgba expected = x >= 3 * tile && y >= tile
+                                          ? src[y][x]
+                                          : Rgba (-1, -1, -1, -1);
+                assert (p.r == expected.r && p.g == expected.g &&
+                        p.b == expected.b && p.a == expected.a);
+            }
+    }
+    remove (name.c_str ());
+}
+
+void
 writeReadIncomplete (const std::string& tempDir)
 {
     cout << "\nfile with missing and broken tiles" << endl;
@@ -949,6 +1007,7 @@ testTiledRgba (const std::string& tempDir)
             }
 
             writeReadIncomplete (tempDir);
+            readPartialTileRows (tempDir);
         }
 
         writeReadLayers (tempDir);
