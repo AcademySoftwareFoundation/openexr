@@ -605,6 +605,17 @@ exr_decoding_run (
             ctxt,
             EXR_ERR_INVALID_ARGUMENT,
             "Decode pipeline has no read_fn declared");
+    if (decode->user_line_begin_skip < 0 || decode->user_line_end_ignore < 0 ||
+        (int64_t) decode->user_line_begin_skip +
+                (int64_t) decode->user_line_end_ignore >
+            (int64_t) decode->chunk.height)
+        return ctxt->print_error (
+            ctxt,
+            EXR_ERR_INVALID_ARGUMENT,
+            "Invalid user_line_begin_skip / user_line_end_ignore (%d, %d) for chunk height %d",
+            decode->user_line_begin_skip,
+            decode->user_line_end_ignore,
+            decode->chunk.height);
     rv = decode->read_fn (decode);
     if (rv != EXR_ERR_SUCCESS)
         return ctxt->report_error (

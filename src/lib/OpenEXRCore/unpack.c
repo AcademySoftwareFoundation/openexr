@@ -1542,7 +1542,7 @@ generic_unpack_deep (exr_decode_pipeline_t* decode)
             ubpc  = decc->user_bytes_per_element;
             cdata = decc->decode_to_ptr;
 
-            if (!cdata)
+            if (y < uls || !cdata)
             {
                 prevsamps = 0;
                 if ((decode->decode_flags &

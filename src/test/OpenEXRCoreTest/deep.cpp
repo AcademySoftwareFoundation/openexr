@@ -760,7 +760,12 @@ testWriteDeep (const std::string& tempdir)
 //
 static exr_result_t
 decodeDeepZstdTile (
-    const std::string& tempdir, const int32_t counts[3], uint16_t decode_flags)
+    const std::string& tempdir,
+    const int32_t      counts[3],
+    uint16_t           decode_flags,
+    int32_t            user_line_begin_skip = 0,
+    half*              abuf                 = NULL,
+    float*             bbuf                 = NULL)
 {
     //
     // A single 1x3 deep tile (channels A half, B float), ZSTD compressed. The
@@ -848,7 +853,21 @@ decodeDeepZstdTile (
     EXRCORE_TEST_RVAL (exr_decoding_initialize (f, 0, &cinfo, &decoder));
     decoder.decode_flags |= decode_flags;
     EXRCORE_TEST_RVAL (exr_decoding_choose_default_routines (f, 0, &decoder));
-    exr_result_t rv = exr_decoding_run (f, 0, &decoder);
+    // contiguous (non-pointer) deep output when the caller provides buffers
+    if (abuf)
+    {
+        decoder.channels[0].decode_to_ptr          = (uint8_t*) abuf;
+        decoder.channels[0].user_data_type         = EXR_PIXEL_HALF;
+        decoder.channels[0].user_bytes_per_element = 2;
+    }
+    if (bbuf)
+    {
+        decoder.channels[1].decode_to_ptr          = (uint8_t*) bbuf;
+        decoder.channels[1].user_data_type         = EXR_PIXEL_FLOAT;
+        decoder.channels[1].user_bytes_per_element = 4;
+    }
+    decoder.user_line_begin_skip = user_line_begin_skip;
+    exr_result_t rv              = exr_decoding_run (f, 0, &decoder);
     exr_decoding_destroy (f, &decoder);
     exr_finish (&f);
 
@@ -888,6 +907,48 @@ testDeepZstdValidSampleCounts (const std::string& tempdir)
         decodeDeepZstdTile (
             tempdir, counts, EXR_DECODE_SAMPLE_COUNTS_AS_INDIVIDUAL) ==
         EXR_ERR_SUCCESS);
+}
+
+//
+// generic_unpack_deep() must treat the lines before user_line_begin_skip like
+// generic_unpack_deep_pointers() does: they advance the source pointer but
+// must not be unpacked into the caller's contiguous output buffer. Without
+// that, a skipped line carrying many samples is written straight into a
+// buffer sized for the requested lines (abuf(2) / bbuf(2) here), overflowing
+// it.
+//
+void
+testDeepTiledLineSkipContiguous (const std::string& tempdir)
+{
+    // 98 + 1 + 1 samples: line 0 is far larger than the two requested lines
+    const int32_t      counts[3] = {98, 1, 1};
+    std::vector<half>  abuf (2, (half) 0.f);
+    std::vector<float> bbuf (2, 0.f);
+    uint32_t           bbits = 0x42424242u;
+    float              bexp;
+    memcpy (&bexp, &bbits, sizeof (bexp));
+
+    EXRCORE_TEST (
+        decodeDeepZstdTile (
+            tempdir, counts, 0, 1, abuf.data (), bbuf.data ()) ==
+        EXR_ERR_SUCCESS);
+    // the fixture payload is a constant stream: half 0x4141, float 0x42424242
+    for (int i = 0; i < 2; ++i)
+    {
+        EXRCORE_TEST (abuf[i].bits () == 0x4141);
+        EXRCORE_TEST (bbuf[i] == bexp);
+    }
+
+    // negative / oversized skips must be rejected instead of shifting the
+    // source pointer out of the chunk
+    EXRCORE_TEST (
+        decodeDeepZstdTile (
+            tempdir, counts, 0, -1, abuf.data (), bbuf.data ()) ==
+        EXR_ERR_INVALID_ARGUMENT);
+    EXRCORE_TEST (
+        decodeDeepZstdTile (
+            tempdir, counts, 0, 4, abuf.data (), bbuf.data ()) ==
+        EXR_ERR_INVALID_ARGUMENT);
 }
 
 //
