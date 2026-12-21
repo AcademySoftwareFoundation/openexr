@@ -146,6 +146,8 @@ internal_exr_free (void* p)
 #    include "../../lib/OpenEXRCore/internal_huf.h"
 #endif
 
+#include "../../lib/OpenEXRCore/internal_xdr.h"
+
 using namespace IMATH_NAMESPACE;
 namespace IMF = OPENEXR_IMF_NAMESPACE;
 using namespace IMF;
@@ -1652,8 +1654,8 @@ testHUF (const std::string& tempdir)
         // truncated table: the first symbol claims length 1, then the
         // input ends mid-symbol
         std::vector<uint8_t> bad (22, 0);
-        uint32_t              iM = 100;
-        uint32_t              nBits = 16;
+        uint32_t              iM = one_from_native32 (100);
+        uint32_t              nBits = one_from_native32 (16);
         std::memcpy (bad.data () + 4, &iM, 4);
         std::memcpy (bad.data () + 12, &nBits, 4);
         bad[20] = 0x04; // first 6 bits: raw code length 1
@@ -1670,8 +1672,8 @@ testHUF (const std::string& tempdir)
 
         // zero-run overshooting the symbol range
         std::vector<uint8_t> bad2 (23, 0);
-        iM    = 10;
-        nBits = 16;
+        iM    = one_from_native32 (10);
+        nBits = one_from_native32 (16);
         std::memcpy (bad2.data () + 4, &iM, 4);
         std::memcpy (bad2.data () + 12, &nBits, 4);
         bad2[20] = 0xFC; // first 6 bits: LONG_ZEROCODE_RUN
