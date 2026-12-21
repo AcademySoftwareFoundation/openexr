@@ -715,6 +715,11 @@ Component Options
   this causes the test suite to be compiled, but it is not
   executed. To execute the suite, run "make test".
 
+  The ``OpenEXRTest`` and ``OpenEXRCoreTest`` binaries read sample images from
+  the source tree. Set ``OPENEXR_TEST_IMAGEDIR`` to a directory that contains
+  the bundled ``.exr`` files to run them against an installed copy, for example
+  from a distribution test package.
+
 * ``OPENEXR_RUN_FUZZ_TESTS``
 
   Controls whether to include the fuzz tests (very slow). Default is ``OFF``.

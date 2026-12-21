@@ -15,10 +15,7 @@
 
 #include <assert.h>
 #include <stdio.h>
-
-#ifndef ILM_IMF_TEST_IMAGEDIR
-#    define ILM_IMF_TEST_IMAGEDIR
-#endif
+#include "testImageDir.h"
 
 using namespace OPENEXR_IMF_NAMESPACE;
 using namespace std;
@@ -276,10 +273,12 @@ testNativeFormat (const std::string& tempDir)
              << endl;
 
         cout << "image 1:" << endl;
-        readCopyRead (tempDir, ILM_IMF_TEST_IMAGEDIR "test_native1.exr", 54435);
+        readCopyRead (
+            tempDir, testImagePath ("test_native1.exr").c_str (), 54435);
 
         cout << "image 2:" << endl;
-        readCopyRead (tempDir, ILM_IMF_TEST_IMAGEDIR "test_native2.exr", 37639);
+        readCopyRead (
+            tempDir, testImagePath ("test_native2.exr").c_str (), 37639);
 
         cout << "ok\n" << endl;
     }
