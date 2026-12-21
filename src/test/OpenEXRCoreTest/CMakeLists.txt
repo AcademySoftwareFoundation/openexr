@@ -107,6 +107,7 @@ define_openexrcore_tests(
  testReadDeep
  testDeepZstdNegativeSampleCounts
  testDeepZstdValidSampleCounts
+ testDeepTiledLineSkipContiguous
  testReadUnpack
  testSamplingCalcs
 
