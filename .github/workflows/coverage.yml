@@ -115,7 +115,11 @@ jobs:
         # other tests produced; the report is generated and uploaded
         # regardless, and the run is marked failed at the end.
         continue-on-error: true
-        run: ctest --test-dir build --output-on-failure
+        #
+        # Don't run testDWATable(). It takes takes about 25 minutes,
+        # which is near the timeout limit, and the code it validates
+        # is already covered by other tests.
+        run: ctest --test-dir build --output-on-failure -E OpenEXRCore.testDWATable
 
       - name: Generate report
         run: cmake --build build --target coverage-report
