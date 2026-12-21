@@ -342,6 +342,46 @@ def test_write_chunk_decreasing():
 
 testList.append(("test_write_chunk_decreasing", test_write_chunk_decreasing))
 
+#
+# Same as test_write_chunk, for a y-subsampled channel written in chunks
+# whose line counts are not multiples of ySampling. Each call's buffer
+# holds only the sampled scan lines of its range.
+#
+
+def test_write_chunk_subsampled():
+    width = 8
+    height = 12
+    ySampling = 3
+    rows = height // ySampling
+    data = array('f', [ random.random() for x in range(width * rows) ]).tobytes()
+
+    hdr = OpenEXR.Header(width, height)
+    hdr['channels'] = {'Y': Imath.Channel(FLOAT, 1, ySampling)}
+    x = OpenEXR.OutputFile(f"{test_dir}/out0.exr", hdr)
+    x.writePixels({'Y': data})
+    x.close()
+    assert OpenEXR.InputFile(f"{test_dir}/out0.exr").channel('Y') == data
+
+    for step in [1, 2, 4, 5]:
+        hdr = OpenEXR.Header(width, height)
+        hdr['channels'] = {'Y': Imath.Channel(FLOAT, 1, ySampling)}
+        x = OpenEXR.OutputFile(f"{test_dir}/out1.exr", hdr)
+        for y in range(0, height, step):
+            lines = min(step, height - y)
+            # sampled scan lines y <= l < y + lines are stored in rows
+            # l / ySampling
+            r1 = (y + ySampling - 1) // ySampling
+            r2 = (y + lines - 1) // ySampling
+            subdata = data[r1 * width * 4:(r2 + 1) * width * 4] if r2 >= r1 else b''
+            x.writePixels({'Y': subdata}, lines)
+        x.close()
+        assert OpenEXR.InputFile(f"{test_dir}/out1.exr").channel('Y') == data
+
+    os.remove(f"{test_dir}/out0.exr")
+    os.remove(f"{test_dir}/out1.exr")
+
+testList.append(("test_write_chunk_subsampled", test_write_chunk_subsampled))
+
 for test in testList:
     funcName = test[0]
     print(f"calling {funcName}")

@@ -1210,8 +1210,23 @@ outwrite (PyObject* self, PyObject* args)
             // The caller's buffer holds width / xSampling samples per
             // row, so that is the row pitch. height >= 1, so yStride <=
             // total and is likewise in range.
-            Py_ssize_t yStride      = (Py_ssize_t) typeSize * (width / xSampling);
-            Py_ssize_t expectedSize = total / ((Py_ssize_t) xSampling * ySampling);
+            Py_ssize_t yStride = (Py_ssize_t) typeSize * (width / xSampling);
+
+            // Only scan lines y with y % ySampling == 0 hold samples, and
+            // they are stored at row y / ySampling of the slice. The lines
+            // being written need not start at, or span a whole multiple of,
+            // ySampling, so count the sampled lines in the range: dividing
+            // the byte count by ySampling floors the row count and lets a
+            // buffer one row short through. channel() counts the rows the
+            // same way on the read path. rows <= height, so expectedSize is
+            // still bounded by the overflow check above.
+            int        skip     = modp (-currentScanLine, ySampling);
+            int        firstRow = -divp (-currentScanLine, ySampling);
+            Py_ssize_t rows =
+                skip < height
+                    ? ((Py_ssize_t) (height - skip) + ySampling - 1) / ySampling
+                    : 0;
+            Py_ssize_t expectedSize = yStride * rows;
 
             if (PyString_Check (channel_spec))
             {
@@ -1263,9 +1278,9 @@ outwrite (PyObject* self, PyObject* args)
                     pt, // type
                     srcPixels -
                         (Py_ssize_t) dw.min.x * typeSize / xSampling -
-                        (Py_ssize_t) currentScanLine * yStride / ySampling, // base
-                    typeSize,                                               // xStride
-                    yStride,                                                // yStride
+                        (Py_ssize_t) firstRow * yStride, // base
+                    typeSize,                           // xStride
+                    yStride,                            // yStride
                     xSampling,
                     ySampling)); // subsampling
         }
