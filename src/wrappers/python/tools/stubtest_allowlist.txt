@@ -1,0 +1,16 @@
+# Accepted differences between the stubs and the runtime module, for
+# stubtest --allowlist. Each line is a regex matched against an object's
+# full name. stubtest reports entries that no longer match anything.
+
+# pybind11 classes use a private metaclass (pybind11_type) that stubs don't
+# declare. Matches class names only, so members are still checked.
+OpenEXR\._OpenEXR\.[A-Z]\w*(\.[A-Z]\w*)?
+
+# Classes with no bound constructor: the runtime __init__ only raises.
+OpenEXR\._OpenEXR\.(ChannelGroupIterator|ChannelGroupManifestEntry|ChannelGroupManifestEntryIterator|InputFile|OutputFile)\.__init__
+
+# pybind11 bookkeeping added by py::module_local().
+OpenEXR\._OpenEXR\.\w+\.__pybind11_module_local_\w+
+
+# Added by pybind11-stubgen; the extension doesn't define __all__.
+OpenEXR\._OpenEXR\.__all__
