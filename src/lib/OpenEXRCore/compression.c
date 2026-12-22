@@ -653,7 +653,7 @@ exr_compress_chunk (exr_encode_pipeline_t* encode)
                 ctxt,
                 EXR_ERR_INVALID_ARGUMENT,
                 "Compression technique 0x%02X invalid",
-                (int) part->comp_type);
+                (unsigned int) part->comp_type);
     }
     return rv;
 }
