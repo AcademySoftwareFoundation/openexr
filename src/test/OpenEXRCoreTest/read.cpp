@@ -120,6 +120,67 @@ testReadBadFiles (const std::string& tempdir)
     EXRCORE_TEST_RVAL_FAIL (
         EXR_ERR_FILE_ACCESS,
         exr_test_file_header ("somenonexistentexrfile.exr", &cinit));
+
+    // Verify extract_attr_bytes and extract_attr_tiledesc report exact attribute
+    // sizes and expected bounds cleanly via print_error without format mismatches.
+    {
+        struct MemBuf {
+            std::vector<uint8_t> data;
+            std::string          last_error;
+        };
+        auto mem_read = [] (exr_const_context_t,
+                            void*                 userdata,
+                            void*                 buffer,
+                            uint64_t              sz,
+                            uint64_t              offset,
+                            exr_stream_error_func_ptr_t) -> int64_t {
+            MemBuf* mb = static_cast<MemBuf*> (userdata);
+            if (offset >= mb->data.size ()) return 0;
+            uint64_t avail = mb->data.size () - offset;
+            uint64_t n     = sz < avail ? sz : avail;
+            memcpy (buffer, mb->data.data () + offset, static_cast<size_t> (n));
+            return static_cast<int64_t> (n);
+        };
+        auto mem_size = [] (exr_const_context_t, void* userdata) -> int64_t {
+            return static_cast<int64_t> (static_cast<MemBuf*> (userdata)->data.size ());
+        };
+        auto capture_err = [] (exr_const_context_t ctxt, int, const char* msg) {
+            void* ud = NULL;
+            if (exr_get_user_data (ctxt, &ud) == EXR_ERR_SUCCESS && ud && msg)
+                static_cast<MemBuf*> (ud)->last_error = msg;
+        };
+        auto make_header = [] (const char* name, const char* type, int32_t sz) {
+            std::vector<uint8_t> buf = {0x76, 0x2f, 0x31, 0x01, 0x02, 0x00, 0x00, 0x00};
+            buf.insert (buf.end (), name, name + strlen (name) + 1);
+            buf.insert (buf.end (), type, type + strlen (type) + 1);
+            for (int i = 0; i < 4; ++i)
+                buf.push_back (static_cast<uint8_t> ((static_cast<uint32_t> (sz) >> (8 * i)) & 0xff));
+            for (int32_t i = 0; i < sz; ++i) buf.push_back (0);
+            buf.push_back (0);
+            return buf;
+        };
+
+        MemBuf bytes_case{make_header ("badbytes", "bytes", 2), ""};
+        exr_context_initializer_t mbinit = EXR_DEFAULT_CONTEXT_INITIALIZER;
+        mbinit.error_handler_fn          = capture_err;
+        mbinit.user_data                 = &bytes_case;
+        mbinit.read_fn                   = mem_read;
+        mbinit.size_fn                   = mem_size;
+        mbinit.flags                     = EXR_CONTEXT_FLAG_STRICT_HEADER;
+        EXRCORE_TEST_RVAL_FAIL (
+            EXR_ERR_ATTR_SIZE_MISMATCH, exr_start_read (&f, "badbytes.exr", &mbinit));
+        EXRCORE_TEST (
+            bytes_case.last_error.find ("Invalid size 2 (exp 'bytes' size >= 4)") !=
+            std::string::npos);
+
+        MemBuf tile_case{make_header ("badtiles", "tiledesc", 2), ""};
+        mbinit.user_data = &tile_case;
+        EXRCORE_TEST_RVAL_FAIL (
+            EXR_ERR_ATTR_SIZE_MISMATCH, exr_start_read (&f, "badtiles.exr", &mbinit));
+        EXRCORE_TEST (
+            tile_case.last_error.find ("Invalid size 2 (exp 'tiledesc' size 9)") !=
+            std::string::npos);
+    }
 }
 
 void
