@@ -33,6 +33,23 @@ err_cb (exr_const_context_t f, int code, const char* msg)
     std::cerr << "err_cb ERROR " << code << ": " << msg << std::endl;
 }
 
+//
+// Error handler that records (code, message) pairs into the vector pointed
+// to by the context's user data, so tests can assert which layer reported a
+// corruption.
+//
+static void
+recording_err_cb (exr_const_context_t ctxt, int code, const char* msg)
+{
+    void* ud = NULL;
+    if (exr_get_user_data (ctxt, &ud) == EXR_ERR_SUCCESS && ud)
+    {
+        auto* log =
+            static_cast<std::vector<std::pair<int, std::string>>*> (ud);
+        log->push_back (std::make_pair (code, std::string (msg)));
+    }
+}
+
 const int width  = 273;
 const int height = 169;
 const int minX   = 10;
@@ -939,4 +956,82 @@ testDeepScanlineZeroSampleCountLeader (const std::string& tempdir)
     remove (fn.c_str ());
 
     EXRCORE_TEST (rv == EXR_ERR_BAD_CHUNK_LEADER);
+}
+
+//
+// A deep leader encountered while reconstructing a broken chunk table must
+// bound the sample-count-table size (deep_data[0]) by the file size, the way
+// exr_read_scanline_chunk_info and exr_read_tile_chunk_info bound ddata[0].
+// Without the bound, packed_size = table_size + data_size points far beyond
+// EOF and the reconstruction walk then attempts to read leaders at the
+// garbage offset for every remaining chunk instead of rejecting the leader.
+//
+void
+testReconstructDeepLeaderSampleCountBound (const std::string& tempdir)
+{
+    std::string fn = tempdir + "deepscanreconstruct.exr";
+    generateRandomScanFile (fn, 3, ZIPS_COMPRESSION);
+
+    std::vector<std::pair<int, std::string>> recordedErrors;
+
+    exr_context_initializer_t cinit = EXR_DEFAULT_CONTEXT_INITIALIZER;
+    cinit.error_handler_fn = &recording_err_cb;
+    cinit.user_data        = &recordedErrors;
+
+    const int        targetY = minY + height / 2;
+    exr_context_t    f;
+    exr_chunk_info_t cinfo;
+    uint64_t         leaderPos = 0, tablePos = 0;
+    int              chunkCount = 0;
+
+    EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), &cinit));
+    EXRCORE_TEST_RVAL (exr_read_scanline_chunk_info (f, 0, targetY, &cinfo));
+    EXRCORE_TEST (cinfo.sample_count_table_size > 0);
+    leaderPos =
+        cinfo.sample_count_data_offset - 3 * (uint64_t) sizeof (int64_t);
+    EXRCORE_TEST_RVAL (exr_get_chunk_table_offset (f, 0, &tablePos));
+    EXRCORE_TEST_RVAL (exr_get_chunk_count (f, 0, &chunkCount));
+    EXRCORE_TEST (chunkCount > 0);
+    exr_finish (&f);
+
+    //
+    // Trash every chunk table entry so chunk reads fall back to
+    // reconstructing the table from the leaders, then claim a
+    // sample-count-table size of INT64_MAX in the target chunk's leader.
+    //
+    FILE* fp = fopen (fn.c_str (), "r+b");
+    EXRCORE_TEST (fp != NULL);
+    EXRCORE_TEST (fseek (fp, (long) tablePos, SEEK_SET) == 0);
+    for (int i = 0; i < chunkCount; ++i)
+    {
+        const uint8_t garbage[8] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+        EXRCORE_TEST (fwrite (garbage, 1, sizeof (garbage), fp) == sizeof (garbage));
+    }
+    EXRCORE_TEST (fseek (fp, (long) leaderPos, SEEK_SET) == 0);
+    const uint8_t hugeSize[8] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f};
+    EXRCORE_TEST (fwrite (hugeSize, 1, sizeof (hugeSize), fp) == sizeof (hugeSize));
+    fclose (fp);
+
+    //
+    // The out-of-range table size must be rejected while validating the
+    // leader during reconstruction (the error the bound in
+    // extract_chunk_leader reports), not by chasing the bogus packed size
+    // past the end of the file for the rest of the walk.
+    //
+    recordedErrors.clear ();
+    exr_result_t rv = exr_start_read (&f, fn.c_str (), &cinit);
+    EXRCORE_TEST_RVAL (rv);
+    rv = exr_read_scanline_chunk_info (f, 0, targetY, &cinfo);
+    exr_finish (&f);
+    remove (fn.c_str ());
+
+    EXRCORE_TEST (rv == EXR_ERR_BAD_CHUNK_LEADER);
+    bool rejectedAtLeader = false;
+    for (const auto& e : recordedErrors)
+    {
+        if (e.first == EXR_ERR_BAD_CHUNK_LEADER &&
+            e.second.find ("out of range sample count") != std::string::npos)
+            rejectedAtLeader = true;
+    }
+    EXRCORE_TEST (rejectedAtLeader);
 }
