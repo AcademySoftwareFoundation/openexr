@@ -10,8 +10,12 @@
 #include "testDeepTiledBasic.h"
 #include "random.h"
 
+#include <algorithm>
 #include <assert.h>
+#include <cstdint>
+#include <fstream>
 #include <string.h>
+#include <vector>
 
 #include "ImfDeepTiledInputFile.h"
 #include "ImfDeepTiledOutputFile.h"
@@ -1256,6 +1260,245 @@ readWriteTestWithAbsoluateCoordinates (
     }
 }
 
+//
+// Deep tiled image whose data window is not a multiple of the tile size, so
+// the file contains edge tiles smaller than the base tile.  When the sample
+// count table is stored uncompressed, the fallback must store exactly the
+// tile's table bytes, never the recycled buffer's full maxSampleCountTableSize
+// (whose tail would hold the previous tile's sample counts).
+//
+void
+edgeTileSampleCountTableSize (const std::string& tempDir)
+{
+    const int tw = 4;
+    const int th = 4;
+    const int w  = 5; // 2 tiles in x: 4 + 1
+    const int h  = 7; // 2 tiles in y: 4 + 3
+    const IMATH_NAMESPACE::Box2i dataWindow (
+        IMATH_NAMESPACE::V2i (0, 0), IMATH_NAMESPACE::V2i (w - 1, h - 1));
+    const IMATH_NAMESPACE::Box2i displayWindow (
+        IMATH_NAMESPACE::V2i (0, 0), IMATH_NAMESPACE::V2i (w * 2 - 1, h * 2 - 1));
+
+    const int numXTiles = (w + tw - 1) / tw;
+    const int numYTiles = (h + th - 1) / th;
+
+    for (int comp = 0; comp < NUM_COMPRESSION_METHODS; ++comp)
+    {
+        Compression c = static_cast<Compression> (comp);
+        if (!isValidDeepCompression (c)) continue;
+
+        string compName;
+        getCompressionNameFromId (c, compName);
+        cout << "deep tiled edge tiles, sample count table size, codec "
+             << compName << endl;
+
+        std::string filename = tempDir + "imf_test_deep_edge_tiles.exr";
+        remove (filename.c_str ());
+
+        Header hdr (
+            displayWindow,
+            dataWindow,
+            1,
+            IMATH_NAMESPACE::V2f (0, 0),
+            1,
+            INCREASING_Y,
+            c);
+        hdr.channels ().insert ("f", Channel (IMF::FLOAT));
+        hdr.setType (DEEPTILE);
+        hdr.setTileDescription (TileDescription (tw, th, ONE_LEVEL));
+
+        Array2D<unsigned int> sc;
+        sc.resizeErase (h, w);
+        Array2D<float*> fdata;
+        fdata.resizeErase (h, w);
+        vector<vector<float>> fsamples (h * w);
+
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+            {
+                unsigned int   n = 1 + (unsigned int) (x * 7 + y * 3) % 3;
+                vector<float>& s = fsamples[y * w + x];
+                s.resize (n);
+                for (unsigned int i = 0; i < n; ++i)
+                    s[i] =
+                        1000.f + (float) (y * w + x) * 10.f + (float) i + 1.f;
+                sc[y][x]    = n;
+                fdata[y][x] = n > 0 ? &s[0] : nullptr;
+            }
+
+        {
+            DeepTiledOutputFile file (filename.c_str (), hdr, 1);
+            DeepFrameBuffer     fb;
+            fb.insertSampleCountSlice (Slice (
+                IMF::UINT,
+                (char*) (&sc[0][0]),
+                sizeof (unsigned int),
+                sizeof (unsigned int) * w));
+            fb.insert (
+                "f",
+                DeepSlice (
+                    IMF::FLOAT,
+                    (char*) (&fdata[0][0]),
+                    sizeof (float*),
+                    sizeof (float*) * w,
+                    sizeof (float)));
+            file.setFrameBuffer (fb);
+            file.writeTiles (
+                0, file.numXTiles () - 1, 0, file.numYTiles () - 1);
+        }
+
+        //
+        // Round-trip the sample counts and the deep samples.
+        //
+
+        {
+            DeepTiledInputFile inFile (filename.c_str (), 1);
+
+            Array2D<unsigned int> readSc;
+            readSc.resizeErase (h, w);
+            Array2D<float*> readF;
+            readF.resizeErase (h, w);
+
+            DeepFrameBuffer readFb;
+            readFb.insertSampleCountSlice (Slice (
+                IMF::UINT,
+                (char*) (&readSc[0][0]),
+                sizeof (unsigned int),
+                sizeof (unsigned int) * w));
+            readFb.insert (
+                "f",
+                DeepSlice (
+                    IMF::FLOAT,
+                    (char*) (&readF[0][0]),
+                    sizeof (float*),
+                    sizeof (float*) * w,
+                    sizeof (float)));
+            inFile.setFrameBuffer (readFb);
+            inFile.readPixelSampleCounts (
+                0, inFile.numXTiles (0) - 1, 0, inFile.numYTiles (0) - 1);
+
+            vector<vector<float>> rf (h * w);
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x)
+                {
+                    assert (readSc[y][x] == sc[y][x]);
+                    rf[y * w + x].resize (readSc[y][x]);
+                    readF[y][x] =
+                        readSc[y][x] > 0 ? &rf[y * w + x][0] : nullptr;
+                }
+
+            inFile.readTiles (0, numXTiles - 1, 0, numYTiles - 1);
+
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x)
+                    for (unsigned int i = 0; i < sc[y][x]; ++i)
+                        assert (rf[y * w + x][i] == fsamples[y * w + x][i]);
+        }
+
+        //
+        // Check the chunk headers on disk: the deep tile chunk header is
+        // dx, dy, lx, ly (int32 each), then the packed sample count table
+        // size, the packed data size and the unpacked data size (uint64
+        // each).  For NO_COMPRESSION the table and the data are raw, so all
+        // three sizes are known exactly and every tile's header can be
+        // matched uniquely.
+        //
+
+        std::vector<char> bytes;
+        {
+            std::ifstream in (
+                filename.c_str (), std::ios::binary | std::ios::ate);
+            bytes.resize (in.tellg ());
+            in.seekg (0);
+            in.read (bytes.data (), (std::streamsize) bytes.size ());
+        }
+
+        const auto readU64 = [&bytes] (size_t off) -> uint64_t {
+            uint64_t v = 0;
+            for (int b = 7; b >= 0; --b)
+                v = (v << 8) | (unsigned char) bytes[off + (uint64_t) b];
+            return v;
+        };
+
+        for (int dy = 0; dy < numYTiles; ++dy)
+        {
+            for (int dx = 0; dx < numXTiles; ++dx)
+            {
+                const int tileW = std::min (tw, w - dx * tw);
+                const int tileH = std::min (th, h - dy * th);
+                const uint64_t tableDataSize =
+                    (uint64_t) tileW * (uint64_t) tileH * sizeof (int);
+
+                uint64_t expectedDataBytes = 0;
+                for (int y = dy * th; y < dy * th + tileH; ++y)
+                    for (int x = dx * tw; x < dx * tw + tileW; ++x)
+                        expectedDataBytes += sc[y][x];
+                expectedDataBytes *= sizeof (float);
+
+                size_t       found = string::npos;
+                unsigned int hits   = 0;
+                for (size_t p = 0; p + 40 <= bytes.size (); ++p)
+                {
+                    bool sig = true;
+                    for (int k = 0; k < 16; k += 4)
+                    {
+                        const int want = (k == 0) ? dx : (k == 4) ? dy : 0;
+                        int32_t have = 0;
+                        for (int b = 3; b >= 0; --b)
+                            have = (have << 8) |
+                                   (unsigned char) bytes[p + (size_t) k +
+                                                         (size_t) b];
+                        if (have != want) { sig = false; break; }
+                    }
+                    if (!sig) continue;
+
+                    const uint64_t tableSize = readU64 (p + 16);
+                    const uint64_t dataSize  = readU64 (p + 24);
+                    const uint64_t rawSize   = readU64 (p + 32);
+
+                    if (c == NO_COMPRESSION)
+                    {
+                        if (tableSize == tableDataSize &&
+                            dataSize == expectedDataBytes &&
+                            rawSize == expectedDataBytes)
+                        {
+                            found = p;
+                            ++hits;
+                        }
+                    }
+                    else
+                    {
+                        //
+                        // Compressed codec: the table is either compressed
+                        // or the exact-size raw table, never a padded
+                        // maxSampleCountTableSize block for an edge tile.
+                        //
+                        if (tableSize > 0 && tableSize <= tableDataSize &&
+                            dataSize <= rawSize &&
+                            rawSize <= expectedDataBytes + 4096)
+                        {
+                            found = p;
+                            ++hits;
+                        }
+                    }
+                }
+
+                //
+                // Exactly one matching chunk header per tile, and for
+                // NO_COMPRESSION the table must be the exact per-tile size
+                // (the pre-fix writer stored maxSampleCountTableSize bytes
+                // with the previous tile's counts in the tail).
+                //
+                assert (hits == 1);
+                assert (found != string::npos);
+            }
+        }
+
+        remove (filename.c_str ());
+        cout << "ok\n" << endl;
+    }
+}
+
 } // namespace
 
 void
@@ -1279,6 +1522,7 @@ testDeepTiledBasic (const std::string& tempDir)
 
         readWriteAllZeroSampleCountsDeepTiled (tempDir);
         readWriteMissingChannelDeepTiled (tempDir);
+        edgeTileSampleCountTableSize (tempDir);
         deepTiledAreaOverflow (tempDir);
         ThreadPool::globalThreadPool ().setNumThreads (numThreads);
 
