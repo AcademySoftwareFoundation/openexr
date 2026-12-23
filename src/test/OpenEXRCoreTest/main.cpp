@@ -211,6 +211,7 @@ main (int argc, char* argv[])
     TEST (testWriteTiles, "core_write");
     TEST (testWriteMultiPart, "core_write");
     TEST (testWriteDeep, "core_write");
+    TEST (testWriteDeepCompressed, "core_write");
 
     TEST (testHUF, "core_compression");
     TEST (testDWAQuantize, "core_compression");
