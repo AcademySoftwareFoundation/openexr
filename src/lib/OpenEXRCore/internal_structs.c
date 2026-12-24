@@ -326,9 +326,21 @@ internal_exr_alloc_context (
     exr_context_t ret;
     int           gmaxw, gmaxh;
     size_t        extra_data;
+    int           custom_stream;
 
     *out = NULL;
-    if (initializers->read_fn || initializers->write_fn)
+
+    /* a read or write context only uses the matching stream function, if
+     * just the other one is provided, the default file routines are used
+     * and need their own storage */
+    if (mode == EXR_CONTEXT_READ)
+        custom_stream = (initializers->read_fn != NULL);
+    else if (mode == EXR_CONTEXT_WRITE)
+        custom_stream = (initializers->write_fn != NULL);
+    else
+        custom_stream = (initializers->read_fn || initializers->write_fn);
+
+    if (custom_stream)
         extra_data = 0;
     else
         extra_data = default_size;
@@ -344,7 +356,7 @@ internal_exr_alloc_context (
         /* stash this separately so when a user queries they don't see
          * any of our internal hijinx */
         ret->real_user_data = initializers->user_data;
-        if (initializers->read_fn || initializers->write_fn)
+        if (custom_stream)
             ret->user_data = initializers->user_data;
         else if (extra_data > 0)
             ret->user_data =
@@ -422,7 +434,9 @@ internal_exr_alloc_context (
         ret->file_size       = -1;
         ret->max_name_length = EXR_SHORTNAME_MAXLEN;
 
-        ret->destroy_fn = initializers->destroy_fn;
+        /* the default file routines install their own destroy function, do
+         * not hand their storage to the user one if we fail before that */
+        if (extra_data == 0) ret->destroy_fn = initializers->destroy_fn;
         ret->read_fn    = initializers->read_fn;
         ret->write_fn   = initializers->write_fn;
 

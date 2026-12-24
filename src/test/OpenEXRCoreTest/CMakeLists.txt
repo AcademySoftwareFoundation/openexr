@@ -96,6 +96,7 @@ define_openexrcore_tests(
 
  testReadBadArgs
  testReadBadFiles
+ testReadIgnoresWriteFn
  testOpenScans
  testOpenTiles
  testOpenMultiPart
@@ -112,6 +113,7 @@ define_openexrcore_tests(
 
  testWriteBadArgs
  testWriteBadFiles
+ testWriteIgnoresReadFn
  testUpdateMeta
  testWriteBaseHeader
  testStartWriteScan
