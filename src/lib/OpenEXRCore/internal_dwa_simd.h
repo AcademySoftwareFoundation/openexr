@@ -96,9 +96,26 @@ static inline uint8_t *simd_align_pointer (uint8_t* ptr)
 // Color space conversion, Inverse 709 CSC, Y'CbCr -> R'G'B'
 //
 
+#if defined(__GNUC__) && !defined(__clang__) && !defined(__INTEL_COMPILER)
+#    define EXR_DWA_NO_FMA_PUSH _Pragma ("GCC push_options") _Pragma ("GCC optimize (\"fp-contract=off\")")
+#    define EXR_DWA_NO_FMA_POP _Pragma ("GCC pop_options")
+#elif defined(_MSC_VER) && !defined(__clang__)
+#    define EXR_DWA_NO_FMA_PUSH __pragma (float_control (push)) __pragma (fp_contract (off))
+#    define EXR_DWA_NO_FMA_POP __pragma (float_control (pop))
+#else
+#    define EXR_DWA_NO_FMA_PUSH
+#    define EXR_DWA_NO_FMA_POP
+#endif
+#if defined(__clang__)
+#    define EXR_DWA_FP_CONTRACT_OFF _Pragma ("clang fp contract(off)")
+#else
+#    define EXR_DWA_FP_CONTRACT_OFF
+#endif
+EXR_DWA_NO_FMA_PUSH
 static inline void
 csc709Inverse (float* comp0, float* comp1, float* comp2)
 {
+    EXR_DWA_FP_CONTRACT_OFF
     float src[3];
 
     src[0] = *comp0;
@@ -120,6 +137,7 @@ csc709Inverse (float* comp0, float* comp1, float* comp2)
 static inline void
 csc709Inverse64 (float* comp0, float* comp1, float* comp2)
 {
+    EXR_DWA_FP_CONTRACT_OFF
     for (int i = 0; i < 64; ++i)
         csc709Inverse (comp0 + i, comp1 + i, comp2 + i);
 }
@@ -133,6 +151,7 @@ csc709Inverse64 (float* comp0, float* comp1, float* comp2)
 static inline void
 csc709Inverse64 (float* comp0, float* comp1, float* comp2)
 {
+    EXR_DWA_FP_CONTRACT_OFF
     __m128 c0 = {1.5747f, 1.5747f, 1.5747f, 1.5747f};
     __m128 c1 = {1.8556f, 1.8556f, 1.8556f, 1.8556f};
     __m128 c2 = {-0.1873f, -0.1873f, -0.1873f, -0.1873f};
@@ -180,6 +199,7 @@ csc709Inverse64 (float* comp0, float* comp1, float* comp2)
 }
 
 #endif /* IMF_HAVE_SSE2 */
+EXR_DWA_NO_FMA_POP
 
 //
 // Color space conversion, Forward 709 CSC, R'G'B' -> Y'CbCr
@@ -923,16 +943,13 @@ dctInverse8x8DcOnly (float* data)
 // Default implementation
 //
 
+EXR_DWA_NO_FMA_PUSH
 static inline void
 dctInverse8x8_scalar (float* data, int zeroedRows)
 {
-    const float a = .5f * cosf (3.14159f / 4.0f);
-    const float b = .5f * cosf (3.14159f / 16.0f);
-    const float c = .5f * cosf (3.14159f / 8.0f);
-    const float d = .5f * cosf (3.f * 3.14159f / 16.0f);
-    const float e = .5f * cosf (5.f * 3.14159f / 16.0f);
-    const float f = .5f * cosf (3.f * 3.14159f / 8.0f);
-    const float g = .5f * cosf (7.f * 3.14159f / 16.0f);
+    EXR_DWA_FP_CONTRACT_OFF
+    const float a = 3.535536e-01f, b = 4.903927e-01f, c = 4.619398e-01f;
+    const float d = 4.157349e-01f, e = 2.777855e-01f, f = 1.913422e-01f, g = 9.754573e-02f;
 
     float alpha[4], beta[4], theta[4], gamma[4];
 
@@ -954,21 +971,16 @@ dctInverse8x8_scalar (float* data, int zeroedRows)
         alpha[2] = c * rowPtr[6];
         alpha[3] = f * rowPtr[6];
 
-        beta[0] = b * rowPtr[1] + d * rowPtr[3] + e * rowPtr[5] + g * rowPtr[7];
-        beta[1] = d * rowPtr[1] - g * rowPtr[3] - b * rowPtr[5] - e * rowPtr[7];
-        beta[2] = e * rowPtr[1] - b * rowPtr[3] + g * rowPtr[5] + d * rowPtr[7];
-        beta[3] = g * rowPtr[1] - e * rowPtr[3] + d * rowPtr[5] - b * rowPtr[7];
+        beta[0] = (b * rowPtr[1] + d * rowPtr[3]) + (e * rowPtr[5] + g * rowPtr[7]);
+        beta[1] = (d * rowPtr[1] - g * rowPtr[3]) + (-b * rowPtr[5] - e * rowPtr[7]);
+        beta[2] = (e * rowPtr[1] - b * rowPtr[3]) + (g * rowPtr[5] + d * rowPtr[7]);
+        beta[3] = (g * rowPtr[1] - e * rowPtr[3]) + (d * rowPtr[5] - b * rowPtr[7]);
 
-        theta[0] = a * (rowPtr[0] + rowPtr[4]);
-        theta[3] = a * (rowPtr[0] - rowPtr[4]);
-
-        theta[1] = alpha[0] + alpha[3];
-        theta[2] = alpha[1] - alpha[2];
-
-        gamma[0] = theta[0] + theta[1];
-        gamma[1] = theta[3] + theta[2];
-        gamma[2] = theta[3] - theta[2];
-        gamma[3] = theta[0] - theta[1];
+        theta[0] = a * rowPtr[0]; theta[3] = a * rowPtr[4];
+        gamma[0] = (theta[0] + alpha[0]) + (theta[3] + alpha[3]);
+        gamma[1] = (theta[0] + alpha[1]) + (-theta[3] - alpha[2]);
+        gamma[2] = (theta[0] - alpha[1]) + (-theta[3] + alpha[2]);
+        gamma[3] = (theta[0] - alpha[0]) + (theta[3] - alpha[3]);
 
         rowPtr[0] = gamma[0] + beta[0];
         rowPtr[1] = gamma[1] + beta[1];
@@ -985,6 +997,12 @@ dctInverse8x8_scalar (float* data, int zeroedRows)
     // Second pass - column wise.
     //
 
+    if (zeroedRows == 7) {
+        for (int col = 0; col < 8; ++col)
+            for (int row = 7; row >= 0; --row) data[row * 8 + col] = a * data[col];
+        return;
+    }
+
     for (int column = 0; column < 8; ++column)
     {
         alpha[0] = c * data[16 + column];
@@ -992,20 +1010,16 @@ dctInverse8x8_scalar (float* data, int zeroedRows)
         alpha[2] = c * data[48 + column];
         alpha[3] = f * data[48 + column];
 
-        beta[0] = b * data[8 + column] + d * data[24 + column] +
-                  e * data[40 + column] + g * data[56 + column];
+        beta[0] = (b * data[8 + column] + d * data[24 + column]) + (e * data[40 + column] + g * data[56 + column]);
 
-        beta[1] = d * data[8 + column] - g * data[24 + column] -
-                  b * data[40 + column] - e * data[56 + column];
+        beta[1] = (d * data[8 + column] - (g * data[24 + column] + b * data[40 + column])) - e * data[56 + column];
 
-        beta[2] = e * data[8 + column] - b * data[24 + column] +
-                  g * data[40 + column] + d * data[56 + column];
+        beta[2] = ((e * data[8 + column] - b * data[24 + column]) + g * data[40 + column]) + d * data[56 + column];
 
-        beta[3] = g * data[8 + column] - e * data[24 + column] +
-                  d * data[40 + column] - b * data[56 + column];
+        beta[3] = (g * data[8 + column] + d * data[40 + column]) - (e * data[24 + column] + b * data[56 + column]);
 
-        theta[0] = a * (data[column] + data[32 + column]);
-        theta[3] = a * (data[column] - data[32 + column]);
+        theta[0] = a * data[column] + a * data[32 + column];
+        theta[3] = a * data[column] - a * data[32 + column];
 
         theta[1] = alpha[0] + alpha[3];
         theta[2] = alpha[1] - alpha[2];
@@ -1083,6 +1097,7 @@ static inline void
 dctInverse8x8_sse2 (float* data, int zeroedRows)
 {
 #ifdef IMF_HAVE_SSE2
+    EXR_DWA_FP_CONTRACT_OFF
     __m128 a = {3.535536e-01f, 3.535536e-01f, 3.535536e-01f, 3.535536e-01f};
     __m128 b = {4.903927e-01f, 4.903927e-01f, 4.903927e-01f, 4.903927e-01f};
     __m128 c = {4.619398e-01f, 4.619398e-01f, 4.619398e-01f, 4.619398e-01f};
@@ -1163,17 +1178,8 @@ dctInverse8x8_sse2 (float* data, int zeroedRows)
         x[5] = _mm_mul_ps (x[5], c6);                                          \
         x[7] = _mm_mul_ps (x[7], c7);                                          \
                                                                                \
-        evenSum = _mm_setzero_ps ();                                           \
-        evenSum = _mm_add_ps (evenSum, x[0]);                                  \
-        evenSum = _mm_add_ps (evenSum, x[2]);                                  \
-        evenSum = _mm_add_ps (evenSum, x[4]);                                  \
-        evenSum = _mm_add_ps (evenSum, x[6]);                                  \
-                                                                               \
-        oddSum = _mm_setzero_ps ();                                            \
-        oddSum = _mm_add_ps (oddSum, x[1]);                                    \
-        oddSum = _mm_add_ps (oddSum, x[3]);                                    \
-        oddSum = _mm_add_ps (oddSum, x[5]);                                    \
-        oddSum = _mm_add_ps (oddSum, x[7]);                                    \
+        evenSum = _mm_add_ps (_mm_add_ps (x[0], x[2]), _mm_add_ps (x[4], x[6])); \
+        oddSum  = _mm_add_ps (_mm_add_ps (x[1], x[3]), _mm_add_ps (x[5], x[7])); \
                                                                                \
                                                                                \
         srcVec[2 * i]     = _mm_add_ps (evenSum, oddSum);                      \
@@ -1256,6 +1262,12 @@ dctInverse8x8_sse2 (float* data, int zeroedRows)
     // we ignore in the row-wise pass.
     //
 
+    if (zeroedRows == 7) {
+        for (int col = 0; col < 2; ++col)
+            for (int row = 7; row >= 0; --row) srcVec[2 * row + col] = _mm_mul_ps (a, srcVec[col]);
+        return;
+    }
+
     for (int col = 0; col < 2; ++col)
     {
 
@@ -1272,19 +1284,15 @@ dctInverse8x8_sse2 (float* data, int zeroedRows)
             _mm_add_ps (_mm_mul_ps (in[5], e), _mm_mul_ps (in[7], g)));
 
         beta[1] = _mm_sub_ps (
-            _mm_sub_ps (_mm_mul_ps (in[1], d), _mm_mul_ps (in[3], g)),
-            _mm_add_ps (_mm_mul_ps (in[5], b), _mm_mul_ps (in[7], e)));
+            _mm_sub_ps (_mm_mul_ps (in[1], d), _mm_add_ps (_mm_mul_ps (in[3], g), _mm_mul_ps (in[5], b))), _mm_mul_ps (in[7], e));
 
         beta[2] = _mm_add_ps (
-            _mm_sub_ps (_mm_mul_ps (in[1], e), _mm_mul_ps (in[3], b)),
-            _mm_add_ps (_mm_mul_ps (in[5], g), _mm_mul_ps (in[7], d)));
+            _mm_add_ps (_mm_sub_ps (_mm_mul_ps (in[1], e), _mm_mul_ps (in[3], b)), _mm_mul_ps (in[5], g)), _mm_mul_ps (in[7], d));
 
-        beta[3] = _mm_add_ps (
-            _mm_sub_ps (_mm_mul_ps (in[1], g), _mm_mul_ps (in[3], e)),
-            _mm_sub_ps (_mm_mul_ps (in[5], d), _mm_mul_ps (in[7], b)));
+        beta[3] = _mm_sub_ps (_mm_add_ps (_mm_mul_ps (in[1], g), _mm_mul_ps (in[5], d)), _mm_add_ps (_mm_mul_ps (in[3], e), _mm_mul_ps (in[7], b)));
 
-        theta[0] = _mm_mul_ps (a, _mm_add_ps (in[0], in[4]));
-        theta[3] = _mm_mul_ps (a, _mm_sub_ps (in[0], in[4]));
+        theta[0] = _mm_add_ps (_mm_mul_ps (a, in[0]), _mm_mul_ps (a, in[4]));
+        theta[3] = _mm_sub_ps (_mm_mul_ps (a, in[0]), _mm_mul_ps (a, in[4]));
 
         theta[1] = _mm_add_ps (alpha[0], alpha[3]);
         theta[2] = _mm_sub_ps (alpha[1], alpha[2]);
@@ -1359,6 +1367,7 @@ dctInverse8x8_sse2_7 (float* data)
 {
     dctInverse8x8_sse2 (data, 7);
 }
+EXR_DWA_NO_FMA_POP
 
 //
 // AVX Implementation
