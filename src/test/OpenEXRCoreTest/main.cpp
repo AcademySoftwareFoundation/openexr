@@ -182,6 +182,7 @@ main (int argc, char* argv[])
 
     TEST (testReadBadArgs, "core_read");
     TEST (testReadBadFiles, "core_read");
+    TEST (testReadIgnoresWriteFn, "core_read");
     TEST (testReadMeta, "core_read");
     TEST (testOpenScans, "core_read");
     TEST (testOpenTiles, "core_read");
@@ -199,6 +200,7 @@ main (int argc, char* argv[])
 
     TEST (testWriteBadArgs, "core_write");
     TEST (testWriteBadFiles, "core_write");
+    TEST (testWriteIgnoresReadFn, "core_write");
     TEST (testUpdateMeta, "core_write");
     TEST (testWriteBaseHeader, "core_write");
     TEST (testWriteAttrs, "core_write");

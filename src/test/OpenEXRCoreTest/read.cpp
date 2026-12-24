@@ -122,6 +122,62 @@ testReadBadFiles (const std::string& tempdir)
         exr_test_file_header ("somenonexistentexrfile.exr", &cinit));
 }
 
+static int64_t
+unused_write (
+    exr_const_context_t,
+    void*,
+    const void*,
+    uint64_t,
+    uint64_t,
+    exr_stream_error_func_ptr_t)
+{
+    abort ();
+}
+
+static void
+unused_destroy (exr_const_context_t, void*, int)
+{
+    abort ();
+}
+
+void
+testReadIgnoresWriteFn (const std::string& tempdir)
+{
+    exr_context_t f;
+    std::string   fn = ILM_IMF_TEST_IMAGEDIR;
+    fn += "v1.7.test.1.exr";
+    const uint64_t untouched[4]  = {1, 2, 3, 4};
+    uint64_t       userstream[4] = {1, 2, 3, 4};
+    void*          userptrs[]    = {NULL, userstream};
+
+    // only a custom writer, so the default file implementation does the
+    // reading, and has to leave the user data of the writer alone
+    exr_context_initializer_t cinit = EXR_DEFAULT_CONTEXT_INITIALIZER;
+    cinit.error_handler_fn          = &err_cb;
+    cinit.alloc_fn                  = &failable_malloc;
+    cinit.free_fn                   = &failable_free;
+    cinit.write_fn                  = &unused_write;
+    cinit.destroy_fn                = &unused_destroy;
+
+    for (void* userptr: userptrs)
+    {
+        cinit.user_data = userptr;
+        EXRCORE_TEST_RVAL (exr_test_file_header (fn.c_str (), &cinit));
+        EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), &cinit));
+
+        void* udata = &f;
+        EXRCORE_TEST_RVAL (exr_get_user_data (f, &udata));
+        EXRCORE_TEST (udata == userptr);
+
+        EXRCORE_TEST_RVAL (exr_finish (&f));
+
+        // failing before the file is opened must not call destroy_fn either
+        EXRCORE_TEST_RVAL_FAIL_MALLOC_AFTER (
+            1, EXR_ERR_OUT_OF_MEMORY, exr_start_read (&f, fn.c_str (), &cinit));
+        EXRCORE_TEST (0 == memcmp (userstream, untouched, sizeof (untouched)));
+    }
+}
+
 void
 testReadMeta (const std::string& tempdir)
 {

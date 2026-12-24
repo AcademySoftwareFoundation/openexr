@@ -59,6 +59,68 @@ void
 testWriteBadFiles (const std::string& tempdir)
 {}
 
+static int64_t
+unused_read (
+    exr_const_context_t,
+    void*,
+    void*,
+    uint64_t,
+    uint64_t,
+    exr_stream_error_func_ptr_t)
+{
+    abort ();
+}
+
+void
+testWriteIgnoresReadFn (const std::string& tempdir)
+{
+    exr_context_t  f;
+    std::string    fn = tempdir + "testreadfn.exr";
+    int            partidx;
+    const uint16_t pixel         = 0x1234;
+    const uint64_t untouched[4]  = {1, 2, 3, 4};
+    uint64_t       userstream[4] = {1, 2, 3, 4};
+    void*          userptrs[]    = {NULL, userstream};
+
+    // only a custom reader, so the default file implementation does the
+    // writing, and has to leave the user data of the reader alone
+    exr_context_initializer_t cinit = EXR_DEFAULT_CONTEXT_INITIALIZER;
+    cinit.error_handler_fn          = &err_cb;
+    cinit.read_fn                   = &unused_read;
+
+    for (void* userptr: userptrs)
+    {
+        cinit.user_data = userptr;
+        EXRCORE_TEST_RVAL (
+            exr_start_write (&f, fn.c_str (), EXR_WRITE_FILE_DIRECTLY, &cinit));
+
+        void* udata = &f;
+        EXRCORE_TEST_RVAL (exr_get_user_data (f, &udata));
+        EXRCORE_TEST (udata == userptr);
+
+        EXRCORE_TEST_RVAL (
+            exr_add_part (f, "beauty", EXR_STORAGE_SCANLINE, &partidx));
+        EXRCORE_TEST_RVAL (exr_initialize_required_attr_simple (
+            f, partidx, 1, 1, EXR_COMPRESSION_NONE));
+        EXRCORE_TEST_RVAL (exr_add_channel (
+            f,
+            partidx,
+            "h",
+            EXR_PIXEL_HALF,
+            EXR_PERCEPTUALLY_LOGARITHMIC,
+            1,
+            1));
+        EXRCORE_TEST_RVAL (exr_write_header (f));
+        EXRCORE_TEST_RVAL (
+            exr_write_scanline_chunk (f, partidx, 0, &pixel, sizeof (pixel)));
+        EXRCORE_TEST_RVAL (exr_finish (&f));
+        EXRCORE_TEST (0 == memcmp (userstream, untouched, sizeof (untouched)));
+
+        EXRCORE_TEST_RVAL (exr_test_file_header (fn.c_str (), NULL));
+        remove (fn.c_str ());
+    }
+}
+
 void
 testStartWriteScan (const std::string& tempdir)
 {
