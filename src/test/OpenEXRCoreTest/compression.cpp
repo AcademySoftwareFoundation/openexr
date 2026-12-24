@@ -1829,6 +1829,44 @@ testDWAACompression (const std::string& tempdir)
 void
 testDWABCompression (const std::string& tempdir)
 {
+    // Regression test for #2925: pre-compressed 8x8 RGB DWAB chunk must decode
+    // to identical half bit patterns across AVX, SSE2, and scalar/arm64 paths.
+    {
+        static const uint8_t payload[73] = {
+            0x78, 0xda, 0x5b, 0xb2, 0xd7, 0xdd, 0xfe, 0xb9, 0x33, 0xcb, 0xbe, 0xed, 0x07, 0x84, 0xad, 0x96, 0xec, 0xba, 0xb2, 0xce, 0xe8, 0x7f, 0x82, 0x29, 0xc3,
+            0xff, 0x9d, 0x2b, 0xf5, 0x76, 0xee, 0x70, 0xea, 0x38, 0xf0, 0x51, 0x87, 0xe1, 0xff, 0x04, 0xf3, 0x85, 0xa6, 0xe1, 0xe6, 0x3e, 0xda, 0x05, 0xd6, 0x0c,
+            0xff, 0x01, 0x25, 0xef, 0x16, 0x30, 0x78, 0xda, 0x01, 0x06, 0x00, 0xf9, 0xff, 0xfd, 0xc8, 0x25, 0xc2, 0x8c, 0x82, 0x0e, 0x50, 0x03, 0xbb};
+        uint8_t chunk[88 + sizeof (payload)] = {0};
+        chunk[0] = 1; chunk[24] = 56; chunk[32] = 17; chunk[64] = 23; chunk[72] = 3; chunk[80] = 1;
+        memcpy (chunk + 88, payload, sizeof (payload));
+        std::string   fn = tempdir + "dwab_parity.exr";
+        exr_context_t f; int part;
+        EXRCORE_TEST_RVAL (exr_start_write (&f, fn.c_str (), EXR_WRITE_FILE_DIRECTLY, NULL));
+        EXRCORE_TEST_RVAL (exr_add_part (f, "scan", EXR_STORAGE_SCANLINE, &part));
+        EXRCORE_TEST_RVAL (exr_initialize_required_attr_simple (f, part, 8, 8, EXR_COMPRESSION_DWAB));
+        for (const char* ch : {"R", "G", "B"})
+            EXRCORE_TEST_RVAL (exr_add_channel (f, part, ch, EXR_PIXEL_HALF, EXR_PERCEPTUALLY_LOGARITHMIC, 1, 1));
+        EXRCORE_TEST_RVAL (exr_write_header (f));
+        EXRCORE_TEST_RVAL (exr_write_scanline_chunk (f, part, 0, chunk, sizeof (chunk)));
+        EXRCORE_TEST_RVAL (exr_finish (&f));
+        uint16_t px[192] = {0}; exr_chunk_info_t ci;
+        exr_decode_pipeline_t dec = EXR_DECODE_PIPELINE_INITIALIZER;
+        EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), NULL));
+        EXRCORE_TEST_RVAL (exr_read_scanline_chunk_info (f, 0, 0, &ci));
+        EXRCORE_TEST_RVAL (exr_decoding_initialize (f, 0, &ci, &dec));
+        for (int c = 0; c < 3; ++c) {
+            dec.channels[c].decode_to_ptr = (uint8_t*) (px + c * 64);
+            dec.channels[c].user_pixel_stride = 2; dec.channels[c].user_line_stride = 16;
+        }
+        EXRCORE_TEST_RVAL (exr_decoding_choose_default_routines (f, 0, &dec));
+        EXRCORE_TEST_RVAL (exr_decoding_run (f, 0, &dec));
+        EXRCORE_TEST_RVAL (exr_decoding_destroy (f, &dec));
+        EXRCORE_TEST_RVAL (exr_finish (&f));
+        remove (fn.c_str ());
+        uint64_t h = 14695981039346656037ULL;
+        for (uint16_t v : px) h = (h ^ v) * 1099511628211ULL;
+        EXRCORE_TEST (h == 0x78e0db1b6579df8eULL);
+    }
     testComp (tempdir, EXR_COMPRESSION_DWAB);
 }
 
