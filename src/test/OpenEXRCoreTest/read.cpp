@@ -7,9 +7,15 @@
 
 #include "openexr.h"
 
+#include "ImfChannelList.h"
+#include "ImfFrameBuffer.h"
+#include "ImfHeader.h"
+#include "ImfOutputFile.h"
+
 #include <float.h>
 #include <limits.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include <iomanip>
@@ -677,6 +683,112 @@ testReadUnpack (const std::string& tempdir)
     }
 
     exr_finish (&f);
+}
+
+////////////////////////////////////////
+
+// Decode ZIP scanlines with ySampling=3 into a Core buffer sized
+// exactly channels[c].height (+ a canary row). Without the contiguous
+// unpack fix, chunk start_y=16 writes one sampled row past the end.
+void
+testReadSubsampledHeightBuffer (const std::string& tempdir)
+{
+    const int   W = 4, H = 48, ys = 3;
+    std::string fn = tempdir + "ysamp3_zip.exr";
+
+    // math should be generic, but just in case, start negative
+    // and cross 0 boundary
+    constexpr int start_y = -24;
+
+    {
+        using namespace OPENEXR_IMF_NAMESPACE;
+
+        Header hdr (W, H, { {0, start_y}, {W - 1, start_y + H - 1} });
+        hdr.compression () = ZIP_COMPRESSION;
+        hdr.channels ().insert ("Y", Channel (HALF, 1, ys));
+        std::vector<uint16_t> px (W * (H / ys));
+        for (size_t i = 0; i < px.size (); ++i)
+            px[i] = (uint16_t) (1000 + i);
+        FrameBuffer fb;
+        fb.insert (
+            "Y",
+            Slice::Make (
+                HALF,
+                px.data (),
+                { 0, start_y },
+                W,
+                H,
+                sizeof (uint16_t),
+                sizeof (uint16_t) * W,
+                1,
+                ys));
+        OutputFile out (fn.c_str (), hdr);
+        out.setFrameBuffer (fb);
+        out.writePixels (H);
+    }
+
+    exr_context_t             f;
+    exr_context_initializer_t init = EXR_DEFAULT_CONTEXT_INITIALIZER;
+    EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), &init));
+
+    int32_t lpc = 0;
+    EXRCORE_TEST_RVAL (exr_get_scanlines_per_chunk (f, 0, &lpc));
+    EXRCORE_TEST (lpc == 16);
+
+    int saw_misaligned = 0;
+    for (int y = start_y; y < (start_y + H); y += lpc)
+    {
+        exr_chunk_info_t ci;
+        EXRCORE_TEST_RVAL (exr_read_scanline_chunk_info (f, 0, y, &ci));
+        if ((ci.start_y % ys) != 0) saw_misaligned = 1;
+
+        exr_decode_pipeline_t dec = EXR_DECODE_PIPELINE_INITIALIZER;
+        EXRCORE_TEST_RVAL (exr_decoding_initialize (f, 0, &ci, &dec));
+        EXRCORE_TEST (dec.channel_count == 1);
+
+        exr_coding_channel_info_t& ch = dec.channels[0];
+        EXRCORE_TEST (ch.y_samples == ys);
+        EXRCORE_TEST (ch.width == W);
+
+        // height rows of samples + one canary row
+        std::vector<uint16_t> buf (
+            (size_t) ch.width * ((size_t) ch.height + 1));
+        const uint16_t canary = 0xCAFE;
+        for (int x = 0; x < W; ++x)
+            buf[(size_t) ch.height * W + x] = canary;
+
+        ch.decode_to_ptr          = ch.height ? (uint8_t*) buf.data ()
+                                              : (uint8_t*) nullptr;
+        ch.user_pixel_stride      = 2;
+        ch.user_line_stride       = 2 * W;
+        ch.user_bytes_per_element = 2;
+        ch.user_data_type         = EXR_PIXEL_HALF;
+
+        EXRCORE_TEST_RVAL (exr_decoding_choose_default_routines (f, 0, &dec));
+        EXRCORE_TEST_RVAL (exr_decoding_run (f, 0, &dec));
+
+        for (int x = 0; x < W; ++x)
+            EXRCORE_TEST (buf[(size_t) ch.height * W + x] == canary);
+
+        int row = 0;
+        for (int r = ci.start_y; r < ci.start_y + ci.height; ++r)
+        {
+            if (r % ys) continue;
+            int srcRow = (r - start_y) / ys;
+            for (int x = 0; x < W; ++x)
+            {
+                uint16_t want = (uint16_t) (1000 + srcRow * W + x);
+                EXRCORE_TEST (buf[(size_t) row * W + x] == want);
+            }
+            ++row;
+        }
+        EXRCORE_TEST (row == ch.height);
+        EXRCORE_TEST_RVAL (exr_decoding_destroy (f, &dec));
+    }
+
+    EXRCORE_TEST (saw_misaligned == 1);
+    EXRCORE_TEST_RVAL (exr_finish (&f));
+    remove (fn.c_str ());
 }
 
 #include "../../lib/OpenEXRCore/internal_util.h"

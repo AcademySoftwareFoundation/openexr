@@ -6,6 +6,7 @@
 #include "internal_coding.h"
 #include "internal_xdr.h"
 #include "internal_cpuid.h"
+#include "internal_util.h"
 
 #include "openexr_attr.h"
 
@@ -1237,14 +1238,17 @@ unpack_32bit (exr_decode_pipeline_t* decode)
     }
 
 static exr_result_t
-generic_unpack (exr_decode_pipeline_t* decode)
+sampling_unpack (exr_decode_pipeline_t* decode)
 {
     const uint8_t* srcbuffer = decode->unpacked_buffer;
     uint8_t*       cdata;
-    int            w, h, bpc, ubpc, uls;
+    int            w, h, bpc, ubpc, uls, ys, start_y, off;
 
     uls = decode->user_line_begin_skip;
     h = decode->chunk.height - decode->user_line_end_ignore;
+
+    start_y = (int)( (int64_t) decode->chunk.start_y + (int64_t) uls );
+
     /*
      * user data starts at user line begin skip but because of
      * y_samples > 1 case, need to embed the run the loop and skip,
@@ -1263,33 +1267,71 @@ generic_unpack (exr_decode_pipeline_t* decode)
             w     = decc->width;
             bpc   = decc->bytes_per_element;
             ubpc  = decc->user_pixel_stride;
+            ys    = decc->y_samples;
 
-            /* avoid a mod operation if we can */
-            if (decc->y_samples > 1)
+            if ((cury % ys) != 0) continue;
+
+            if (y < uls || !cdata)
             {
-                if ((cury % decc->y_samples) != 0) continue;
-                if (y < uls || !cdata)
-                {
-                    srcbuffer += (int64_t) w * bpc;
-                    continue;
-                }
-
-                const int fb_y = uls + (int) decode->chunk.start_y;
-                cdata +=
-                    ((uint64_t) (cury / decc->y_samples -
-                                  fb_y / decc->y_samples) *
-                     (uint64_t) decc->user_line_stride);
+                srcbuffer += (int64_t) w * bpc;
+                continue;
             }
-            else
+
+            /* update user data offset based on uls and y sampling */
+            off = compute_sampled_offset (start_y, uls, ys);
+            cdata +=
+                ((uint64_t) ((y - off) / ys) *
+                 (uint64_t) decc->user_line_stride);
+
+            UNPACK_SAMPLES (w)
+            srcbuffer += (int64_t) w * bpc;
+        }
+    }
+    return EXR_ERR_SUCCESS;
+}
+
+static exr_result_t
+generic_unpack (exr_decode_pipeline_t* decode)
+{
+    const uint8_t* srcbuffer = decode->unpacked_buffer;
+    uint8_t*       cdata;
+    int            w, h, bpc, ubpc, uls;
+
+    uls = decode->user_line_begin_skip;
+    h = decode->chunk.height - decode->user_line_end_ignore;
+
+    if (uls > 0)
+    {
+        for (int c = 0; c < decode->channel_count; ++c)
+        {
+            exr_coding_channel_info_t* decc = (decode->channels + c);
+
+            w     = decc->width;
+            bpc   = decc->bytes_per_element;
+
+            srcbuffer += (int64_t) uls * (int64_t) w * bpc;
+        }
+        h -= uls;
+    }
+
+    for (int y = 0; y < h; ++y)
+    {
+        for (int c = 0; c < decode->channel_count; ++c)
+        {
+            exr_coding_channel_info_t* decc = (decode->channels + c);
+
+            cdata = decc->decode_to_ptr;
+            w     = decc->width;
+            bpc   = decc->bytes_per_element;
+            ubpc  = decc->user_pixel_stride;
+
+            if (!cdata)
             {
-                if (y < uls || !cdata)
-                {
-                    srcbuffer += (int64_t) w * bpc;
-                    continue;
-                }
-
-                cdata += ((uint64_t) (y - uls)) * ((uint64_t) decc->user_line_stride);
+                srcbuffer += (int64_t) w * bpc;
+                continue;
             }
+
+            cdata += ((uint64_t) y) * ((uint64_t) decc->user_line_stride);
 
             UNPACK_SAMPLES (w)
             srcbuffer += (int64_t) w * bpc;
@@ -1717,13 +1759,18 @@ internal_exr_match_decode (
         return &generic_unpack_deep;
     }
 
+    /* deep doesn't have sampling, so just make checks easier,
+     * sub-sampled images are not commonly used so do not bother
+     * optimising */
+    if (hassampling)
+        return &sampling_unpack;
+
     if (hastypechange > 0)
     {
         /* other optimizations would not be difficult, but this will
          * be the common one (where on encode / pack we want to do the
          * opposite) */
-        if (!hassampling &&
-            chanstofill == decode->channel_count &&
+        if (chanstofill == decode->channel_count &&
             sametype == (int) EXR_PIXEL_HALF &&
             sameouttype == (int) EXR_PIXEL_FLOAT)
         {
@@ -1755,7 +1802,7 @@ internal_exr_match_decode (
         return &generic_unpack;
     }
 
-    if (hassampling || chanstofill != decode->channel_count || samebpc <= 0 ||
+    if (chanstofill != decode->channel_count || samebpc <= 0 ||
         sameoutbpc <= 0)
         return &generic_unpack;
 
