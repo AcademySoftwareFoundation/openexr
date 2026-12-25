@@ -47,6 +47,20 @@ compute_sampled_height (int height, int y_sampling, int start_y)
     return nlines;
 }
 
+/*
+ * analogous to compute_sampled_height above, need to deal with
+ * non-standard sampling values not lining up to even / odd skips.
+ * revisit if we remove support for sampling other than {0,1}...
+ */
+static inline int compute_sampled_offset (int start_y, int base_offset, int y_sampling)
+{
+    int rem = start_y % y_sampling;
+    int ret = base_offset;
+    if (rem < 0) rem += y_sampling;
+    if (rem != 0) ret += (y_sampling - rem);
+    return ret;
+}
+
 static inline int
 compute_sampled_width (int width, int x_sampling, int start_x)
 {

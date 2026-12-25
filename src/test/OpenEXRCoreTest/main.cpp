@@ -196,6 +196,7 @@ main (int argc, char* argv[])
     TEST (testDeepScanlineZeroSampleCountLeader, "core_read");
     TEST (testReadUnpack, "core_read");
     TEST (testSamplingCalcs, "core_read");
+    TEST (testReadSubsampledHeightBuffer, "core_read");
 
     TEST (testWriteBadArgs, "core_write");
     TEST (testWriteBadFiles, "core_write");
