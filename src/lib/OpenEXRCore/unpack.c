@@ -1309,11 +1309,12 @@ generic_unpack (exr_decode_pipeline_t* decode)
             w     = decc->width;
             bpc   = decc->bytes_per_element;
 
-            srcbuffer += (int64_t) w * bpc;
+            srcbuffer += (int64_t) uls * (int64_t) w * bpc;
         }
+        h -= uls;
     }
 
-    for (int y = uls; y < h; ++y)
+    for (int y = 0; y < h; ++y)
     {
         for (int c = 0; c < decode->channel_count; ++c)
         {
@@ -1330,7 +1331,7 @@ generic_unpack (exr_decode_pipeline_t* decode)
                 continue;
             }
 
-            cdata += ((uint64_t) (y - uls)) * ((uint64_t) decc->user_line_stride);
+            cdata += ((uint64_t) y) * ((uint64_t) decc->user_line_stride);
 
             UNPACK_SAMPLES (w)
             srcbuffer += (int64_t) w * bpc;
