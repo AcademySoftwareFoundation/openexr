@@ -14,6 +14,7 @@
 #include "ImfPixelType.h"
 
 #include "Iex.h"
+#include <algorithm>
 #include <stddef.h>
 #include <vector>
 OPENEXR_IMF_INTERNAL_NAMESPACE_SOURCE_ENTER
@@ -437,6 +438,17 @@ CompositeDeepScanLine::getMaximumSampleCount ()
 void
 CompositeDeepScanLine::readPixels (int start, int end)
 {
+    //
+    // The sources read [min (start, end), max (start, end)]: both
+    // DeepScanLineInputFile and DeepScanLineInputPart swap a reversed range
+    // before reading it, and InputFile::readPixels(), which routes deep
+    // scanline parts through this class, is documented to do the same.
+    // Normalize the range here as well, since the counts, pointers and
+    // sample buffers below are all sized from end - start + 1.
+    //
+
+    if (end < start) std::swap (start, end);
+
     size_t parts =
         _Data->_file.size () + _Data->_part.size (); // total of files+parts
 
