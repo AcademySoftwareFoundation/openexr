@@ -194,6 +194,7 @@ main (int argc, char* argv[])
     TEST (testDeepZstdNegativeSampleCounts, "core_read");
     TEST (testDeepZstdValidSampleCounts, "core_read");
     TEST (testDeepScanlineZeroSampleCountLeader, "core_read");
+    TEST (testReconstructDeepLeaderSampleCountBound, "core_read");
     TEST (testReadUnpack, "core_read");
     TEST (testSamplingCalcs, "core_read");
 
