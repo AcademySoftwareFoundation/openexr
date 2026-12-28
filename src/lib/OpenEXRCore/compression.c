@@ -580,12 +580,16 @@ exr_compress_chunk (exr_encode_pipeline_t* encode)
         }
         else
         {
-            void *pb;
-            size_t pbb, pas;
+            void    *pb, *cb;
+            uint64_t pbb, cbb;
+            size_t   pas, cas;
 
-            pb = encode->packed_buffer;
+            pb  = encode->packed_buffer;
             pbb = encode->packed_bytes;
             pas = encode->packed_alloc_size;
+            cb  = encode->compressed_buffer;
+            cbb = encode->compressed_bytes;
+            cas = encode->compressed_alloc_size;
 
             rv = internal_encode_alloc_buffer (
                 encode,
@@ -596,9 +600,19 @@ exr_compress_chunk (exr_encode_pipeline_t* encode)
             if (rv != EXR_ERR_SUCCESS)
                 return rv;
 
-            encode->packed_buffer = encode->packed_sample_count_table;
-            encode->packed_bytes = sampsize;
-            encode->packed_alloc_size = encode->packed_sample_count_alloc_size;
+            /* The compress helpers read the data to compress from
+             * packed_buffer and write the result to compressed_buffer, so
+             * point them at the sample count table (the source, already in
+             * file byte order) and at the packed sample count table (the
+             * destination for the compressed table). */
+            encode->packed_buffer     = encode->sample_count_table;
+            encode->packed_bytes      = sampsize;
+            encode->packed_alloc_size = encode->sample_count_alloc_size;
+
+            encode->compressed_buffer     = encode->packed_sample_count_table;
+            encode->compressed_alloc_size =
+                encode->packed_sample_count_alloc_size;
+
             switch (part->comp_type)
             {
                 case EXR_COMPRESSION_NONE: rv = EXR_ERR_INVALID_ARGUMENT; break;
@@ -611,9 +625,16 @@ exr_compress_chunk (exr_encode_pipeline_t* encode)
                     rv = EXR_ERR_INVALID_ARGUMENT;
                     break;
             }
-            encode->packed_buffer = pb;
-            encode->packed_bytes = pbb;
-            encode->packed_alloc_size = pas;
+
+            if (rv == EXR_ERR_SUCCESS)
+                encode->packed_sample_count_bytes = encode->compressed_bytes;
+
+            encode->packed_buffer         = pb;
+            encode->packed_bytes          = pbb;
+            encode->packed_alloc_size     = pas;
+            encode->compressed_buffer     = cb;
+            encode->compressed_bytes      = cbb;
+            encode->compressed_alloc_size = cas;
 
             if (rv != EXR_ERR_SUCCESS)
                 return ctxt->print_error (
