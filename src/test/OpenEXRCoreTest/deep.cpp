@@ -754,6 +754,242 @@ testWriteDeep (const std::string& tempdir)
 }
 
 //
+// Write deep data through the core write path with a compressed part while
+// leaving skip_sample_count_table_compression at its default of 0, i.e.
+// asking the library to compress the sample count table, then read the file
+// back and verify the counts and sample values round-trip.
+//
+// exr_compress_chunk() compresses the table by pointing the codec helpers
+// (which compress from packed_buffer into compressed_buffer) at the table
+// data and at the packed sample count table. Before that source/destination
+// wiring was in place, the codec read the freshly-allocated, never-written
+// packed_sample_count_table (uninitialized memory), the compressed result
+// was left in compressed_buffer where the subsequent pixel compression
+// overwrote it, and packed_sample_count_bytes stayed 0, so
+// default_write_chunk() rejected every chunk with EXR_ERR_INVALID_ARGUMENT
+// and no compressed deep file could be written through the C API at all.
+//
+static void
+testWriteDeepCompressedOne (
+    const std::string& tempdir, exr_compression_t comp, const char* suffix)
+{
+    exr_context_t f;
+    std::string   fn =
+        tempdir + "testwritedeepcomp_" + std::string (suffix) + ".exr";
+    int partidx;
+
+    const int W = 16; // dataWindow (0, 0) - (W-1, H-1)
+    const int H = 4;  // one scanline per chunk for every deep codec
+
+    // Per-pixel sample counts: even columns carry 2 samples, odd columns
+    // none, so a line holds W samples == exactly the flat size the encode
+    // pipeline pre-allocates for one line of A (half) + B (float). Sample
+    // s of pixel x, line y is 10*y + 2*x + s in A and the same +0.5f in B.
+    std::vector<int32_t> lineCounts (W);
+    std::vector<half>    adata (W * 2);
+    std::vector<float>   bdata (W * 2);
+
+    exr_context_initializer_t cinit = EXR_DEFAULT_CONTEXT_INITIALIZER;
+    cinit.error_handler_fn          = &err_cb;
+
+    EXRCORE_TEST_RVAL (
+        exr_start_write (&f, fn.c_str (), EXR_WRITE_FILE_DIRECTLY, &cinit));
+    EXRCORE_TEST_RVAL (
+        exr_add_part (f, "deep", EXR_STORAGE_DEEP_SCANLINE, &partidx));
+    EXRCORE_TEST_RVAL (
+        exr_initialize_required_attr_simple (f, partidx, W, H, comp));
+    EXRCORE_TEST_RVAL (exr_add_channel (
+        f, partidx, "A", EXR_PIXEL_HALF, EXR_PERCEPTUALLY_LOGARITHMIC, 1, 1));
+    EXRCORE_TEST_RVAL (exr_add_channel (
+        f, partidx, "B", EXR_PIXEL_FLOAT, EXR_PERCEPTUALLY_LOGARITHMIC, 1, 1));
+    EXRCORE_TEST_RVAL (exr_write_header (f));
+
+    {
+        exr_encode_pipeline_t encoder;
+        bool                   first = true;
+        for (int y = 0; y < H; ++y)
+        {
+            exr_chunk_info_t cinfo;
+            EXRCORE_TEST_RVAL (
+                exr_write_scanline_chunk_info (f, partidx, y, &cinfo));
+            EXRCORE_TEST (cinfo.type == EXR_STORAGE_DEEP_SCANLINE);
+            EXRCORE_TEST (cinfo.width == W && cinfo.height == 1);
+
+            if (first)
+            {
+                EXRCORE_TEST_RVAL (
+                    exr_encoding_initialize (f, partidx, &cinfo, &encoder));
+            }
+            else
+            {
+                EXRCORE_TEST_RVAL (
+                    exr_encoding_update (f, partidx, &cinfo, &encoder));
+            }
+
+            int32_t total = 0;
+            for (int x = 0; x < W; ++x)
+            {
+                adata[2 * x + 0] = (half) (10 * y + 2 * x);
+                adata[2 * x + 1] = (half) (10 * y + 2 * x + 1);
+                bdata[2 * x + 0] = float (10 * y + 2 * x) + 0.5f;
+                bdata[2 * x + 1] = float (10 * y + 2 * x + 1) + 0.5f;
+                total += (x % 2 == 0) ? 2 : 0;
+                lineCounts[x] = total; // cumulative, as stored in the file
+            }
+
+            // the library is asked to compress the sample count table:
+            // skip_sample_count_table_compression keeps its default of 0
+            encoder.sample_count_table      = lineCounts.data ();
+            encoder.sample_count_alloc_size = (size_t) W * sizeof (int32_t);
+
+            for (int c = 0; c < encoder.channel_count; ++c)
+            {
+                exr_coding_channel_info_t* chan = encoder.channels + c;
+                if (0 == strcmp (chan->channel_name, "A"))
+                {
+                    chan->encode_from_ptr  = (const uint8_t*) adata.data ();
+                    chan->user_pixel_stride = 2 * (int32_t) sizeof (half);
+                    chan->user_line_stride  = 2 * (int32_t) sizeof (half) * W;
+                }
+                else
+                {
+                    chan->encode_from_ptr  = (const uint8_t*) bdata.data ();
+                    chan->user_pixel_stride = 2 * (int32_t) sizeof (float);
+                    chan->user_line_stride  = 2 * (int32_t) sizeof (float) * W;
+                }
+            }
+
+            if (first)
+                EXRCORE_TEST_RVAL (
+                    exr_encoding_choose_default_routines (f, partidx, &encoder));
+            // the default deep pack routine is a placeholder, so provide
+            // the deep packing ourselves
+            encoder.convert_and_pack_fn = &packDeepScanline;
+
+            EXRCORE_TEST_RVAL (exr_encoding_run (f, partidx, &encoder));
+            first = false;
+        }
+        EXRCORE_TEST_RVAL (exr_encoding_destroy (f, &encoder));
+    }
+    EXRCORE_TEST_RVAL (exr_finish (&f));
+
+    // check the written file: chunk leader layout + a full decode
+    EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), &cinit));
+    {
+        std::ifstream raw (fn.c_str (), std::ios::binary);
+        EXRCORE_TEST (raw.good ());
+        for (int y = 0; y < H; ++y)
+        {
+            exr_chunk_info_t cinfo;
+            EXRCORE_TEST_RVAL (
+                exr_read_scanline_chunk_info (f, partidx, y, &cinfo));
+            EXRCORE_TEST (cinfo.width == W && cinfo.height == 1);
+            // the table is the compressed (or raw-stored) form of the
+            // W int32 counts, never larger than the raw table
+            EXRCORE_TEST (cinfo.sample_count_table_size > 0);
+            EXRCORE_TEST (
+                cinfo.sample_count_table_size <=
+                (uint64_t) W * sizeof (int32_t));
+            EXRCORE_TEST (cinfo.packed_size <= (uint64_t) W * 6);
+            EXRCORE_TEST (cinfo.unpacked_size == (uint64_t) W * 6);
+
+            // the deep chunk header is y, then the sample table size,
+            // packed size and unpacked size as three 64-bit values in
+            // little-endian order on all hosts
+            uint8_t hdr[3 * 8];
+            raw.seekg (
+                (std::streamoff) (cinfo.sample_count_data_offset - 3 * 8));
+            raw.read ((char*) hdr, sizeof (hdr));
+            EXRCORE_TEST (raw.good ());
+            auto le64 = [&hdr] (int i) -> uint64_t {
+                uint64_t v = 0;
+                for (int b = 7; b >= 0; --b)
+                    v = (v << 8) | uint64_t (hdr[i * 8 + b]);
+                return v;
+            };
+            EXRCORE_TEST (le64 (0) == cinfo.sample_count_table_size);
+            EXRCORE_TEST (le64 (1) == cinfo.packed_size);
+            EXRCORE_TEST (le64 (2) == cinfo.unpacked_size);
+        }
+    }
+
+    {
+        // decode each chunk with per-pixel output pointers, like the C++
+        // deep readers do
+        std::vector<half>  abuf (W * 2);
+        std::vector<float> bbuf (W * 2);
+        std::vector<void*> aptrs (W), bptrs (W);
+        for (int x = 0; x < W; ++x)
+        {
+            aptrs[x] = &abuf[2 * x];
+            bptrs[x] = &bbuf[2 * x];
+        }
+
+        exr_decode_pipeline_t decoder = EXR_DECODE_PIPELINE_INITIALIZER;
+        bool                   first  = true;
+        for (int y = 0; y < H; ++y)
+        {
+            exr_chunk_info_t cinfo;
+            EXRCORE_TEST_RVAL (
+                exr_read_scanline_chunk_info (f, partidx, y, &cinfo));
+            if (first)
+            {
+                EXRCORE_TEST_RVAL (
+                    exr_decoding_initialize (f, partidx, &cinfo, &decoder));
+                decoder.decode_flags |= EXR_DECODE_NON_IMAGE_DATA_AS_POINTERS;
+                decoder.decode_flags |= EXR_DECODE_SAMPLE_COUNTS_AS_INDIVIDUAL;
+
+                decoder.channels[0].decode_to_ptr = (uint8_t*) aptrs.data ();
+                decoder.channels[0].user_pixel_stride = (int32_t) sizeof (void*);
+                decoder.channels[0].user_line_stride  = (int32_t) (sizeof (void*) * W);
+                decoder.channels[0].user_bytes_per_element = 2;
+                decoder.channels[0].user_data_type = EXR_PIXEL_HALF;
+
+                decoder.channels[1].decode_to_ptr = (uint8_t*) bptrs.data ();
+                decoder.channels[1].user_pixel_stride = (int32_t) sizeof (void*);
+                decoder.channels[1].user_line_stride  = (int32_t) (sizeof (void*) * W);
+                decoder.channels[1].user_bytes_per_element = 4;
+                decoder.channels[1].user_data_type = EXR_PIXEL_FLOAT;
+
+                EXRCORE_TEST_RVAL (
+                    exr_decoding_choose_default_routines (f, partidx, &decoder));
+            }
+            else
+                EXRCORE_TEST_RVAL (
+                    exr_decoding_update (f, partidx, &cinfo, &decoder));
+
+            EXRCORE_TEST_RVAL (exr_decoding_run (f, partidx, &decoder));
+
+            for (int x = 0; x < W; ++x)
+            {
+                const int32_t nsamples = decoder.sample_count_table[x];
+                EXRCORE_TEST (nsamples == ((x % 2 == 0) ? 2 : 0));
+                if (nsamples == 0) continue;
+                const half*  a = (const half*) aptrs[x];
+                const float* b = (const float*) bptrs[x];
+                EXRCORE_TEST ((int) a[0] == 10 * y + 2 * x);
+                EXRCORE_TEST ((int) a[1] == 10 * y + 2 * x + 1);
+                EXRCORE_TEST (b[0] == float (10 * y + 2 * x) + 0.5f);
+                EXRCORE_TEST (b[1] == float (10 * y + 2 * x + 1) + 0.5f);
+            }
+            first = false;
+        }
+        EXRCORE_TEST_RVAL (exr_decoding_destroy (f, &decoder));
+    }
+
+    exr_finish (&f);
+    remove (fn.c_str ());
+}
+
+void
+testWriteDeepCompressed (const std::string& tempdir)
+{
+    testWriteDeepCompressedOne (tempdir, EXR_COMPRESSION_ZIPS, "zips");
+    testWriteDeepCompressedOne (tempdir, EXR_COMPRESSION_RLE, "rle");
+    testWriteDeepCompressedOne (tempdir, EXR_COMPRESSION_ZSTD, "zstd");
+}
+
+//
 // Writes a deep tiled ZSTD fixture with its sample count table replaced by
 // counts, decodes the tile with the given extra decode flags, and returns the
 // result of exr_decoding_run.

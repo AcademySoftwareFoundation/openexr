@@ -586,7 +586,7 @@ in the process.
 
 A patch release *must* be ABI-compatible with preceding minor releases
 and should be validated with an ABI-checker tool such as
-[``abipkgdiff``](https://manpages.ubuntu.com/manpages/lunar/en/man1/abipkgdiff.1.html).
+[``abipkgdiff``](https://sourceware.org/libabigail/manual/abipkgdiff.html).
 
 ### Labeling PRs for Release
 
