@@ -136,6 +136,12 @@ assert not os.path.isfile(outimage)
 result = do_run ([exrenvmap, "-f", "1.1", "-6", test_images["latlong"], outimage], True)
 assert not os.path.isfile(outimage)
 
+result = do_run ([exrenvmap, "-f", "nan", "3", "-w", str(SMALL_WIDTH), test_images["latlong"], outimage], True)
+assert not os.path.isfile(outimage)
+
+result = do_run ([exrenvmap, "-f", "inf", "3", "-w", str(SMALL_WIDTH), test_images["latlong"], outimage], True)
+assert not os.path.isfile(outimage)
+
 result = do_run ([exrenvmap, "-f", "1.1", "6", "-w", str(SMALL_WIDTH), test_images["latlong"], outimage])
 assert os.path.isfile(outimage)
 file_size = os.path.getsize(outimage)

@@ -11,6 +11,8 @@
 
 #include "EnvmapImage.h"
 #include <Imath/ImathFun.h>
+#include <algorithm>
+#include <cmath>
 
 #include "namespaceAlias.h"
 using namespace IMF;
@@ -203,21 +205,49 @@ EnvmapImage::sample (const V2f& pos) const
     // Interpolate bilinearly between the four nearest pixels.
     //
 
-    int   x1 = IMATH::floor (pos.x);
-    int   x2 = x1 + 1;
-    float sx = x2 - pos.x;
-    float tx = 1 - sx;
+    if (!std::isfinite (pos.x) || !std::isfinite (pos.y))
+        return Rgba (0, 0, 0, 0);
 
-    x1 = clamp (x1, _dataWindow.min.x, _dataWindow.max.x) - _dataWindow.min.x;
-    x2 = clamp (x2, _dataWindow.min.x, _dataWindow.max.x) - _dataWindow.min.x;
+    auto computeAxis = [] (float  posCoord,
+                           int    minCoord,
+                           int    maxCoord,
+                           int&   i1,
+                           int&   i2,
+                           float& s,
+                           float& t) {
+        double p = static_cast<double> (posCoord);
+        if (p <= minCoord)
+        {
+            i1 = 0;
+            i2 = 0;
+            s  = 1.0f;
+            t  = 0.0f;
+        }
+        else if (p >= maxCoord)
+        {
+            i1 = maxCoord - minCoord;
+            i2 = i1;
+            s  = 1.0f;
+            t  = 0.0f;
+        }
+        else
+        {
+            int c1 = static_cast<int> (std::floor (p));
+            int c2 = c1 + 1;
+            s      = static_cast<float> (c2) - posCoord;
+            t      = 1.0f - s;
+            i1     = c1 - minCoord;
+            i2     = std::min (c2, maxCoord) - minCoord;
+        }
+    };
 
-    int   y1 = IMATH::floor (pos.y);
-    int   y2 = y1 + 1;
-    float sy = y2 - pos.y;
-    float ty = 1 - sy;
+    int   x1, x2;
+    float sx, tx;
+    computeAxis (pos.x, _dataWindow.min.x, _dataWindow.max.x, x1, x2, sx, tx);
 
-    y1 = clamp (y1, _dataWindow.min.y, _dataWindow.max.y) - _dataWindow.min.y;
-    y2 = clamp (y2, _dataWindow.min.y, _dataWindow.max.y) - _dataWindow.min.y;
+    int   y1, y2;
+    float sy, ty;
+    computeAxis (pos.y, _dataWindow.min.y, _dataWindow.max.y, y1, y2, sy, ty);
 
     Rgba p11 = _pixels[y1][x1];
     Rgba p12 = _pixels[y1][x2];
