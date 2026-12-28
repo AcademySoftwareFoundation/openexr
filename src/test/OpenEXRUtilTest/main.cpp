@@ -10,6 +10,7 @@
 #include "ImfNamespace.h"
 #include "OpenEXRConfigInternal.h"
 
+#include "testCheckFile.h"
 #include "testDeepImage.h"
 #include "testFlatImage.h"
 #include "testImageChannel.h"
@@ -100,6 +101,7 @@ main (int argc, char* argv[])
 
     // NB: If you add a test here, make sure to enumerate it in the
     // CMakeLists.txt so it runs as part of the test suite
+    TEST (testCheckFile);
     TEST (testFlatImage);
     TEST (testDeepImage);
     TEST (testIO);

@@ -75,6 +75,22 @@ accumOverflowSafe (uint64_t& total, uint64_t a, uint64_t b, uint64_t c)
 }
 
 //
+// CompositeDeepScanLine requires both "Z" and "A" channels to flatten a
+// DEEPSCANLINE part, and throws Iex::ArgExc when either is absent. Valid
+// DEEPSCANLINE files without Z or A (e.g. deep ID or custom AOV files) are
+// still validated by DeepScanLineInputPart / DeepScanLineInputFile and core
+// checks, so flat-API throws on such parts are expected rather than corruption.
+//
+bool
+cannotFlattenDeepScanLine (const Header& hdr)
+{
+    if (!hdr.hasType () || hdr.type () != DEEPSCANLINE) return false;
+    const ChannelList& ch = hdr.channels ();
+    return ch.findChannel ("Z") == nullptr ||
+           ch.findChannel ("A") == nullptr;
+}
+
+//
 // compute row stride appropriate to process files quickly
 // only used for the 'Rgba' interfaces, which read potentially non-existent channels
 //
@@ -100,16 +116,21 @@ getStep (const Box2i& dw, bool reduceTime)
 // read image or part using the Rgba interface
 //
 bool
-readRgba (RgbaInputFile& in, bool reduceMemory, bool reduceTime)
+readRgba (
+    RgbaInputFile&      in,
+    bool                reduceMemory,
+    bool                reduceTime,
+    const vector<bool>& partAllowsFlatThrow)
 {
 
     bool threw = false;
 
     for (int part = 0; part < in.parts (); ++part)
     {
-        in.setPart (part);
+        bool partThrew = false;
         try
         {
+            in.setPart (part);
             const Box2i& dw = in.dataWindow ();
 
             uint64_t w = static_cast<uint64_t> (dw.max.x) -
@@ -143,18 +164,26 @@ readRgba (RgbaInputFile& in, bool reduceMemory, bool reduceTime)
                 }
                 catch (...)
                 {
-                    threw = true;
+                    partThrew = true;
 
                     //
                     // in reduceTime mode, fail immediately - the file is corrupt
                     //
-                    if (reduceTime) { return threw; }
+                    if (reduceTime) { break; }
                 }
             }
         }
         catch (...)
         {
+            partThrew = true;
+        }
+
+        if (partThrew &&
+            (static_cast<size_t> (part) >= partAllowsFlatThrow.size () ||
+             !partAllowsFlatThrow[part]))
+        {
             threw = true;
+            if (reduceTime) { return threw; }
         }
     }
     return threw;
@@ -928,9 +957,11 @@ readMultiPart (MultiPartInputFile& in, bool reduceMemory, bool reduceTime)
             {
                 gotThrow = true;
             }
-            // only 'DeepTiled' parts are expected to throw
+            // 'DeepTiled' parts and unflattenable 'DeepScanLine' parts
+            // (missing Z or A) are expected to throw on the flat scanline API;
             // all others are an error
-            if (gotThrow && in.header (part).type () != DEEPTILE)
+            if (gotThrow && in.header (part).type () != DEEPTILE &&
+                !cannotFlattenDeepScanLine (in.header (part)))
             {
                 threw = true;
             }
@@ -1133,7 +1164,8 @@ runChecks (T& source, bool reduceMemory, bool reduceTime)
     // is required to process wide parts
     //
 
-    string firstPartType;
+    string       firstPartType;
+    vector<bool> partAllowsFlatThrow;
 
     //
     // scanline images with very wide parts and tiled images with large tiles
@@ -1159,6 +1191,13 @@ runChecks (T& source, bool reduceMemory, bool reduceTime)
             //
 
             firstPartType = multi.header (0).type ();
+            partAllowsFlatThrow.resize (multi.parts ());
+            for (int p = 0; p < multi.parts (); ++p)
+            {
+                partAllowsFlatThrow[p] =
+                    multi.header (p).type () == DEEPTILE ||
+                    cannotFlattenDeepScanLine (multi.header (p));
+            }
             if (isTiled (firstPartType))
             {
                 const TileDescription& tileDescription =
@@ -1199,19 +1238,23 @@ runChecks (T& source, bool reduceMemory, bool reduceTime)
     // read using both scanline interfaces (unless the image is wide and reduce memory enabled)
     if (!reduceMemory)
     {
+        const bool firstPartAllowsFlatThrow =
+            !partAllowsFlatThrow.empty () && partAllowsFlatThrow[0];
         {
-            bool gotThrow = false;
             resetInput (source);
             try
             {
                 RgbaInputFile rgba (source);
-                gotThrow = readRgba (rgba, reduceMemory, reduceTime);
+                if (readRgba (
+                        rgba, reduceMemory, reduceTime, partAllowsFlatThrow))
+                {
+                    threw = true;
+                }
             }
             catch (...)
             {
-                gotThrow = true;
+                if (!firstPartAllowsFlatThrow) { threw = true; }
             }
-            if (gotThrow && firstPartType != DEEPTILE) { threw = true; }
         }
         {
             bool gotThrow = false;
@@ -1225,7 +1268,7 @@ runChecks (T& source, bool reduceMemory, bool reduceTime)
             {
                 gotThrow = true;
             }
-            if (gotThrow && firstPartType != DEEPTILE) { threw = true; }
+            if (gotThrow && !firstPartAllowsFlatThrow) { threw = true; }
         }
     }
 
