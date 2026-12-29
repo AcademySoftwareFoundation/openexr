@@ -193,7 +193,9 @@ main (int argc, char* argv[])
     TEST (testReadDeep, "core_read");
     TEST (testDeepZstdNegativeSampleCounts, "core_read");
     TEST (testDeepZstdValidSampleCounts, "core_read");
+    TEST (testDeepTiledLineSkipContiguous, "core_read");
     TEST (testDeepScanlineZeroSampleCountLeader, "core_read");
+    TEST (testReconstructDeepLeaderSampleCountBound, "core_read");
     TEST (testReadUnpack, "core_read");
     TEST (testSamplingCalcs, "core_read");
     TEST (testReadSubsampledHeightBuffer, "core_read");
@@ -212,6 +214,7 @@ main (int argc, char* argv[])
     TEST (testWriteTiles, "core_write");
     TEST (testWriteMultiPart, "core_write");
     TEST (testWriteDeep, "core_write");
+    TEST (testWriteDeepCompressed, "core_write");
 
     TEST (testHUF, "core_compression");
     TEST (testDWAQuantize, "core_compression");

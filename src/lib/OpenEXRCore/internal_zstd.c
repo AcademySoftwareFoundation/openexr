@@ -1058,7 +1058,8 @@ internal_exr_apply_zstd (exr_encode_pipeline_t* encode)
 
     const int compressing_sample_counts_only =
         (encode->packed_sample_count_table != NULL &&
-         encode->packed_buffer == encode->packed_sample_count_table &&
+         (encode->packed_buffer == encode->packed_sample_count_table ||
+          encode->packed_buffer == (const void*) encode->sample_count_table) &&
          packed == (size_t) sample_table_bytes);
 
     const exr_storage_t storage = (exr_storage_t) encode->chunk.type;

@@ -302,7 +302,8 @@ extract_chunk_leader (
         if (rv != EXR_ERR_SUCCESS) return rv;
         priv_to_native64 (deep_data, 3);
 
-        if (deep_data[0] < 0 || (deep_data[0] == 0 && (deep_data[1] != 0 || deep_data[2] != 0)))
+        if (deep_data[0] < 0 || deep_data[0] > maxval ||
+            (deep_data[0] == 0 && (deep_data[1] != 0 || deep_data[2] != 0)))
         {
             return ctxt->print_error (
                 ctxt,
