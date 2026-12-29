@@ -19,6 +19,7 @@
 #include <limits.h>
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 using namespace OPENEXR_IMF_NAMESPACE;
 using namespace std;
@@ -205,6 +206,98 @@ compressVerify (const unsigned short raw[], int n, const unsigned int dekHash)
     assert (compressedHash == dekHash);
 }
 
+void
+writeUInt (char* p, unsigned int v)
+{
+    for (int i = 0; i < 4; ++i)
+        p[i] = (char) ((v >> (8 * i)) & 0xff);
+}
+
+unsigned int
+readUInt (const char* p)
+{
+    unsigned int v = 0;
+    for (int i = 0; i < 4; ++i)
+        v |= ((unsigned int) (unsigned char) p[i]) << (8 * i);
+    return v;
+}
+
+void
+uncompressTruncatedTable ()
+{
+    //
+    // An encoding table that ends exactly at the end of the input
+    // buffer must not cause a read past the end of the buffer.
+    //
+
+    const int   tableSize = 3;
+    Array<char> compressed (20 + tableSize);
+    memset (compressed, 0, 20 + tableSize);
+    writeUInt (compressed, 0);        // im
+    writeUInt (compressed + 4, 1000); // iM
+    writeUInt (compressed + 8, tableSize);
+    writeUInt (compressed + 12, 8); // nBits
+
+    unsigned short raw[16];
+    bool           caught = false;
+    try
+    {
+        hufUncompress (compressed, 20 + tableSize, raw, 16);
+    }
+    catch (const std::exception&)
+    {
+        caught = true;
+    }
+    assert (caught);
+}
+
+void
+uncompressTruncatedData ()
+{
+    //
+    // Data ending in a run-length code, with nBits reduced so that the
+    // run length falls outside the input buffer, must not cause a read
+    // past the end of the buffer. Each truncated stream is copied into
+    // a buffer of exactly the right size.
+    //
+
+    unsigned short        raw[64];
+    Array<char>           compressed (2 * 64 + 65536);
+    Array<unsigned short> uncompressed (64);
+
+    for (int n = 2; n < 8; ++n)
+    {
+        for (int run = 3; run < 40; ++run)
+        {
+            int total = n + run;
+            for (int i = 0; i < n; ++i)
+                raw[i] = i % 3;
+            for (int i = n; i < total; ++i)
+                raw[i] = raw[n - 1];
+
+            hufCompress (raw, total, compressed);
+            int tableLength = readUInt (compressed + 8);
+            int nBits       = readUInt (compressed + 12);
+
+            for (int cut = 1; cut <= 8 && cut < nBits; ++cut)
+            {
+                int         nb  = nBits - cut;
+                int         len = 20 + tableLength + (nb + 7) / 8;
+                Array<char> truncated (len);
+                memcpy (truncated, compressed, len);
+                writeUInt (truncated + 12, nb);
+
+                try
+                {
+                    hufUncompress (truncated, len, uncompressed, total);
+                }
+                catch (const std::exception&)
+                {}
+            }
+        }
+    }
+}
+
 } // namespace
 
 void
@@ -298,6 +391,10 @@ testHuf (const std::string&)
             compressUncompress (raw, N);
             compressUncompressSubset (raw, N);
         }
+
+        cout << "truncated input" << endl;
+        uncompressTruncatedTable ();
+        uncompressTruncatedData ();
 
         cout << "ok\n" << endl;
     }

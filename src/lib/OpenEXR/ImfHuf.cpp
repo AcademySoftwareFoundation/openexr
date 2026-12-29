@@ -493,13 +493,13 @@ hufUnpackEncTable (
 
     for (; im <= iM; im++)
     {
-        if (p - *pcode > ni) unexpectedEndOfTable ();
+        if (lc < 6 && p - *pcode >= ni) unexpectedEndOfTable ();
 
         uint64_t l = hcode[im] = getBits (6, c, lc, p); // code length
 
         if (l == (uint64_t) LONG_ZEROCODE_RUN)
         {
-            if (p - *pcode > ni) unexpectedEndOfTable ();
+            if (lc < 8 && p - *pcode >= ni) unexpectedEndOfTable ();
 
             int zerun = getBits (8, c, lc, p) + SHORTEST_LONG_RUN;
 
@@ -762,11 +762,15 @@ int hufEncode                     // return: output size (in bits)
         lc += 8;                                                               \
     }
 
-#define getCode(po, rlc, c, lc, in, out, ob, oe)                               \
+#define getCode(po, rlc, c, lc, in, ie, out, ob, oe)                           \
     {                                                                          \
         if (po == rlc)                                                         \
         {                                                                      \
-            if (lc < 8) getChar (c, lc, in);                                   \
+            if (lc < 8)                                                        \
+            {                                                                  \
+                if (in >= ie) notEnoughData ();                                \
+                getChar (c, lc, in);                                           \
+            }                                                                  \
                                                                                \
             lc -= 8;                                                           \
                                                                                \
@@ -834,7 +838,7 @@ hufDecode (
                 {
                     invalidCode (); // code length too long
                 }
-                getCode (pl.lit, rlc, c, lc, in, out, outb, oe);
+                getCode (pl.lit, rlc, c, lc, in, ie, out, outb, oe);
             }
             else
             {
@@ -863,7 +867,8 @@ hufDecode (
                             //
 
                             lc -= l;
-                            getCode (pl.p[j], rlc, c, lc, in, out, outb, oe);
+                            getCode (
+                                pl.p[j], rlc, c, lc, in, ie, out, outb, oe);
                             break;
                         }
                     }
@@ -893,7 +898,7 @@ hufDecode (
             {
                 invalidCode (); // code length too long
             }
-            getCode (pl.lit, rlc, c, lc, in, out, outb, oe);
+            getCode (pl.lit, rlc, c, lc, in, ie, out, outb, oe);
         }
         else
         {
