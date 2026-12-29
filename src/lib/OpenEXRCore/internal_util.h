@@ -50,7 +50,7 @@ compute_sampled_height (int height, int y_sampling, int start_y)
 /*
  * analogous to compute_sampled_height above, need to deal with
  * non-standard sampling values not lining up to even / odd skips.
- * revisit if we remove support for sampling other than {0,1}...
+ * revisit if we remove support for sampling other than {1,2}...
  */
 static inline int compute_sampled_offset (int start_y, int base_offset, int y_sampling)
 {
