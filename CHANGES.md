@@ -929,6 +929,8 @@ This release addresses the following security vulnerabilities:
 
 ### Merged Pull Requests
 
+* [2970](https://github.com/AcademySoftwareFoundation/openexr/pull/2970)
+  Don't embed the build's temporary install dir in wheel rpaths (by @cary-ilm/Cary Phillips)
 
 ### Merged Documentation Pull Requests
 
