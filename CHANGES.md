@@ -9,7 +9,7 @@
 * [Version 3.5.2](#version-352-october-2-2026) October 2, 2026
 * [Version 3.5.1](#version-351-september-25-2026) September 25, 2026
 * [Version 3.5.0](#version-350-september-21-2026) September 21, 2026
-* [Version 3.4.20](#version-3420-december-12-2026) December 12, 2026
+* [Version 3.4.20](#version-3420-january-1-2027) January 1, 2027
 * [Version 3.4.19](#version-3419-november-22-2026) November 22, 2026
 * [Version 3.4.18](#version-3418-november-7-2026) November 7, 2026
 * [Version 3.4.17](#version-3417-october-30-2026) October 30 2026
@@ -925,7 +925,24 @@ This release addresses the following security vulnerabilities:
 * [2179](https://github.com/AcademySoftwareFoundation/openexr/pull/2179)
   Bump readthedocs/actions from 1.2 to 1.5 (by @app/dependabot)
 
-## Version 3.4.20 (December 12, 2026)
+## Version 3.4.20 (January 1, 2027)
+
+Patch release of OpenEXR v3.4 that addresses a security vulnerability
+for the python module:
+
+* ***CVE Pending*** ([GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)) Python wheels for Linux load libraries from a directory in /tmp that any local user can create
+
+[!WARNING]
+Python users on Linux should upgrade to 3.4.20 (or 3.5.6). The Linux
+wheels on PyPI for 3.4 releases prior to 3.4.20 contain an insecure
+library search path that could allow a local user on a shared system
+to execute code as another user. See
+[GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)
+for details.
+
+    pip install --upgrade 'openexr>=3.4.20,<3.5'
+
+The macOS and Windows wheels and the C/C++ libraries are not affected.
 
 ### Merged Pull Requests
 
