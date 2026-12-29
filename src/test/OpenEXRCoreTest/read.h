@@ -24,4 +24,6 @@ void testReadUnpack (const std::string& tempdir);
 
 void testSamplingCalcs (const std::string& tempdir);
 
+void testReadSubsampledHeightBuffer (const std::string& tempdir);
+
 #endif // OPENEXR_CORE_TEST_READ_H

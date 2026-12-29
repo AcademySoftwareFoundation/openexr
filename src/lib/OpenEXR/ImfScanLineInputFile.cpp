@@ -22,6 +22,8 @@
 #include "ImfFrameBuffer.h"
 #include "ImfInputPartData.h"
 
+#include <Imath/ImathFun.h>
+
 #include <vector>
 
 OPENEXR_IMF_INTERNAL_NAMESPACE_SOURCE_ENTER
@@ -682,7 +684,17 @@ void ScanLineProcess::update_pointers (
 
         ptr  = reinterpret_cast<uint8_t*> (fbslice->base);
         ptr += int64_t (cinfo.start_x / fbslice->xSampling) * int64_t (fbslice->xStride);
-        ptr += int64_t (fbY / fbslice->ySampling) * int64_t (fbslice->yStride);
+        {
+            int sampleY = fbY;
+            int ys      = fbslice->ySampling;
+            if (ys > 1)
+            {
+                int rem = IMATH_NAMESPACE::modp (fbY, ys);
+                if (rem != 0) sampleY = fbY + (ys - rem);
+            }
+            ptr += int64_t (IMATH_NAMESPACE::divp (sampleY, ys)) *
+                   int64_t (fbslice->yStride);
+        }
 
         curchan.decode_to_ptr = ptr;
     }
