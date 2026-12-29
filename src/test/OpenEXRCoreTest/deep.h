@@ -15,5 +15,6 @@ void testDeepZstdNegativeSampleCounts (const std::string& tempdir);
 void testDeepZstdValidSampleCounts (const std::string& tempdir);
 void testDeepTiledLineSkipContiguous (const std::string& tempdir);
 void testDeepScanlineZeroSampleCountLeader (const std::string& tempdir);
+void testReconstructDeepLeaderSampleCountBound (const std::string& tempdir);
 
 #endif // OPENEXR_CORE_TEST_READ_H
