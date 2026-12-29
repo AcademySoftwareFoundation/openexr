@@ -21,14 +21,28 @@ if (MSVC)
   target_compile_options (PyOpenEXR PRIVATE /bigobj)
 endif ()
 
-# The python module should be called "OpenEXR.x", not "PyOpenEXR.x".
+# "OpenEXR" is a package directory (for PEP 561 type stubs): the compiled
+# extension is "OpenEXR/_OpenEXR.x", re-exported by OpenEXR/__init__.py.
+# The build tree mirrors the installed layout so tests can run from it.
+# ($<1:...> stops multi-config generators appending a per-config subdirectory.)
+
+set(PYOPENEXR_PACKAGE_FILES
+    OpenEXR/__init__.py
+    OpenEXR/__init__.pyi
+    OpenEXR/_OpenEXR.pyi
+    OpenEXR/py.typed
+)
 
 set_target_properties (PyOpenEXR PROPERTIES
-    OUTPUT_NAME "OpenEXR"
+    OUTPUT_NAME "_OpenEXR"
     DEBUG_POSTFIX ""
+    LIBRARY_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}/OpenEXR>"
     POSITION_INDEPENDENT_CODE ON
 )
 
+foreach(_file IN LISTS PYOPENEXR_PACKAGE_FILES)
+  configure_file(${_file} ${CMAKE_CURRENT_BINARY_DIR}/${_file} COPYONLY)
+endforeach()
 configure_file(Imath.py ${CMAKE_CURRENT_BINARY_DIR}/Imath.py COPYONLY)
 
 execute_process(
@@ -43,7 +57,8 @@ if(SKBUILD)
 endif()
 message(STATUS "Installing Python module to ${CMAKE_INSTALL_PREFIX}/${PYTHON_INSTALL_DIR}")
 
-install(TARGETS PyOpenEXR DESTINATION ${PYTHON_INSTALL_DIR} COMPONENT python)
+install(TARGETS PyOpenEXR DESTINATION ${PYTHON_INSTALL_DIR}/OpenEXR COMPONENT python)
+install(FILES ${PYOPENEXR_PACKAGE_FILES} DESTINATION ${PYTHON_INSTALL_DIR}/OpenEXR COMPONENT python)
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/Imath.py DESTINATION ${PYTHON_INSTALL_DIR} COMPONENT python)
 
 if(SKBUILD AND TARGET exrheader)

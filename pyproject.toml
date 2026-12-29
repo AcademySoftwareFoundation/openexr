@@ -20,6 +20,12 @@ dependencies = [
   "numpy>=1.7.0"
 ]
 
+[dependency-groups]
+dev = [
+    "pybind11-stubgen==3.0.0",
+    "mypy==2.4.1"
+]
+
 [project.urls]
 "Homepage" = "https://openexr.com"
 "Source" = "https://github.com/AcademySoftwareFoundation/OpenEXR"

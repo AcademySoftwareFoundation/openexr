@@ -3090,7 +3090,7 @@ namespace
 
 }
 
-PYBIND11_MODULE(OpenEXR, m)
+PYBIND11_MODULE(_OpenEXR, m)
 {
     using namespace py::literals;
     using ConstIterator = IDManifest::ChannelGroupManifest::ConstIterator; 
@@ -3458,7 +3458,17 @@ PYBIND11_MODULE(OpenEXR, m)
         .def_property("perfsPerCount", &KeyCode::perfsPerCount, &KeyCode::setPerfsPerCount)
         ; 
 
-    py::class_<TimeCode>(m, "TimeCode", "Time and control code")
+    py::class_<TimeCode> timeCode(m, "TimeCode", "Time and control code");
+
+    // Register the nested enum before the methods that take it, so
+    // their signatures name TimeCode.Packing rather than the C++ type.
+    py::enum_<TimeCode::Packing>(timeCode, "Packing", "Bit packing variant for timeAndFlags()")
+        .value("TV60_PACKING", TimeCode::TV60_PACKING)
+        .value("TV50_PACKING", TimeCode::TV50_PACKING)
+        .value("FILM24_PACKING", TimeCode::FILM24_PACKING)
+        .export_values();
+
+    timeCode
         .def(py::init())
         .def(py::init<int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int,int>())
         .def("__repr__", [](const TimeCode& v) { return repr(v); })
@@ -3473,10 +3483,14 @@ PYBIND11_MODULE(OpenEXR, m)
         .def_property("bgf0", &TimeCode::bgf0, &TimeCode::setBgf0)
         .def_property("bgf1", &TimeCode::bgf1, &TimeCode::setBgf1)
         .def_property("bgf2", &TimeCode::bgf2, &TimeCode::setBgf2)
-        .def_property("binaryGroup", &TimeCode::binaryGroup, &TimeCode::setBinaryGroup)
+        .def("binaryGroup", &TimeCode::binaryGroup, py::arg("group"))
+        .def("setBinaryGroup", &TimeCode::setBinaryGroup,
+             py::arg("group"), py::arg("value"))
         .def_property("userData", &TimeCode::userData, &TimeCode::setUserData)
-        .def("timeAndFlags", &TimeCode::timeAndFlags)
-        .def("setTimeAndFlags", &TimeCode::setTimeAndFlags)
+        .def("timeAndFlags", &TimeCode::timeAndFlags,
+             py::arg_v("packing", TimeCode::TV60_PACKING, "TimeCode.Packing.TV60_PACKING"))
+        .def("setTimeAndFlags", &TimeCode::setTimeAndFlags,
+             py::arg("value"), py::arg_v("packing", TimeCode::TV60_PACKING, "TimeCode.Packing.TV60_PACKING"))
         ;
 
     py::class_<PreviewRgba>(m, "PreviewRgba", "Pixel type for the preview image")
@@ -3589,10 +3603,6 @@ PYBIND11_MODULE(OpenEXR, m)
             "find",
             py::overload_cast<uint64_t> (
                 &IDManifest::ChannelGroupManifest::find))
-        .def (
-            "find",
-            py::overload_cast<uint64_t> (
-                &IDManifest::ChannelGroupManifest::find, py::const_))
         .def ("erase", &IDManifest::ChannelGroupManifest::erase)
         .def ("size", &IDManifest::ChannelGroupManifest::size)
         .def (
@@ -3620,7 +3630,6 @@ PYBIND11_MODULE(OpenEXR, m)
 
     py::class_<IDManifest> (m, "IDManifest", "ID manifest for the image")
         .def (py::init<> ())
-        .def (py::init<const CompressedIDManifest&> ())
         .def ("size", &IDManifest::size)
         .def (
             "__getitem__",

@@ -583,3 +583,58 @@ jobs:
 
       - name: Validate distribution metadata
         run: pipx run twine==6.1.0 check dist/*
+
+  python_stubs:
+    # Checks the Python type stubs against the Linux wheel built above:
+    # - drift: regenerating the stubs must reproduce the committed ones,
+    #   so binding changes can't land without updated stubs.
+    # - stubtest: the stubs must match the module at runtime.
+    # See src/wrappers/python/tools/generate_stubs.py.
+    name: 'Python Stubs'
+    needs: wheels_build
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Install Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          # Must match CIBW_BUILD in wheels_build.
+          python-version: '3.13'
+
+      - name: Download Linux wheel
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: wheels-ubuntu-latest-x64
+          path: wheelhouse
+
+      - name: Install wheel and stub tools
+        run: |
+          set -euo pipefail
+          # Same versions as the "dev" group in pyproject.toml.
+          python -m pip install wheelhouse/*-cp313-*manylinux*x86_64.whl \
+            pybind11-stubgen==3.0.0 mypy==2.4.1
+
+      - name: Check stubs are up to date
+        run: |
+          set -euo pipefail
+          python src/wrappers/python/tools/generate_stubs.py
+          if ! git diff --exit-code -- src/wrappers/python/OpenEXR/; then
+            echo "::error::Python stubs are out of date. Run src/wrappers/python/tools/generate_stubs.py and commit the result."
+            exit 1
+          fi
+
+      - name: Run stubtest
+        run: |
+          set -euo pipefail
+          allowlist="$GITHUB_WORKSPACE/src/wrappers/python/tools/stubtest_allowlist.txt"
+          # Run outside the checkout: from the repo root, mypy would also
+          # find the source OpenEXR/ package next to the installed one.
+          cd "$(mktemp -d)"
+          python -m mypy.stubtest --allowlist "$allowlist" --ignore-disjoint-bases OpenEXR
