@@ -1318,6 +1318,48 @@ testWriteAttrs (const std::string& tempdir)
         EXRCORE_TEST (0 == strcmp ((const char*) ptr, "foo"));
     }
 
+    {
+        // a built-in type name must not create a non-opaque attribute
+        // that is then written to as opaque data
+        const exr_attribute_t* attr;
+        EXRCORE_TEST_RVAL_FAIL (
+            EXR_ERR_ATTR_TYPE_MISMATCH,
+            exr_attr_set_user (outf, partidx, "tuserv2i", "v2i", 4, "foo"));
+        EXRCORE_TEST_RVAL_FAIL (
+            EXR_ERR_ATTR_TYPE_MISMATCH,
+            exr_attr_set_user (outf, partidx, "tuserint", "int", 4, "foo"));
+        EXRCORE_TEST_RVAL_FAIL (
+            EXR_ERR_NO_ATTR_BY_NAME,
+            exr_get_attribute_by_name (outf, partidx, "tuserv2i", &attr));
+        EXRCORE_TEST_RVAL_FAIL (
+            EXR_ERR_NO_ATTR_BY_NAME,
+            exr_get_attribute_by_name (outf, partidx, "tuserint", &attr));
+
+        // failure to add the attribute must be reported, not dereferenced
+        EXRCORE_TEST_RVAL_FAIL (
+            EXR_ERR_NAME_TOO_LONG,
+            exr_attr_set_user (
+                outf,
+                partidx,
+                "reallongreallongreallonglongname",
+                "mytype",
+                4,
+                "foo"));
+
+        // exr_attr_set_channels must not treat an existing attribute of
+        // another type as a chlist
+        EXRCORE_TEST_RVAL (exr_attr_set_int (outf, partidx, "tchlistint", 3));
+        EXRCORE_TEST_RVAL_FAIL (
+            EXR_ERR_ATTR_TYPE_MISMATCH,
+            exr_attr_set_channels (outf, partidx, "tchlistint", chans));
+        EXRCORE_TEST_RVAL_FAIL (
+            EXR_ERR_ATTR_TYPE_MISMATCH,
+            exr_attr_set_channels (outf, partidx, "tuser", chans));
+        int32_t ival;
+        EXRCORE_TEST_RVAL (exr_attr_get_int (outf, partidx, "tchlistint", &ival));
+        EXRCORE_TEST (ival == 3);
+    }
+
     int32_t attrcnt = -1;
     EXRCORE_TEST_RVAL_FAIL (
         EXR_ERR_MISSING_CONTEXT_ARG,
