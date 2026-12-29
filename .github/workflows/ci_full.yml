@@ -979,5 +979,25 @@ jobs:
             python3 -m zipfile -t "$wheel"
           done
 
+      - name: Verify the library search path
+        # Verify that the RPATH/RUNPATH contains no absolute
+        # directories. An absolute path would refer to a directory on
+        # the build machine, which typically doesn't exist on the
+        # target machine executing the module. Furthermore, leaving
+        # such a dangling reference is a security hole.
+        run: |
+          set -euo pipefail
+
+          for wheel in dist/*linux*.whl; do
+            dir=$(mktemp -d)
+            python3 -m zipfile -e "$wheel" "$dir"
+            while IFS= read -r file; do
+              if readelf -d "$file" | grep -E '\((RPATH|RUNPATH)\).*(\[|:)/'; then
+                echo "::error::$wheel: $(basename "$file") has an absolute library search path"
+                exit 1
+              fi
+            done < <(find "$dir" -type f \( -name '*.so*' -o -path '*/scripts/*' \))
+          done
+
       - name: Validate distribution metadata
         run: pipx run twine==6.1.0 check dist/*

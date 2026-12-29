@@ -139,9 +139,13 @@ set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 if(APPLE)
   set(CMAKE_MACOSX_RPATH ON)
 endif()
-# if the user sets an install rpath
-# then just use that, or otherwise set one for them
-if(NOT CMAKE_INSTALL_RPATH)
+
+# If the user sets an install rpath then just use that, or otherwise
+# set one for them. However, a Python wheel gets installed to a
+# temporary directory first, which must not end up in the rpath, so
+# don't set the install rpath when building a wheel (the wheel links
+# the OpenEXR libraries statically, so it doesn't need one).
+if(NOT CMAKE_INSTALL_RPATH AND NOT SKBUILD)
   list(FIND CMAKE_PLATFORM_IMPLICIT_LINK_DIRECTORIES "${CMAKE_INSTALL_PREFIX}/lib" isSystemDir)
   if("${isSystemDir}" STREQUAL "-1")
     if("${CMAKE_SYSTEM}" MATCHES "Linux")
