@@ -93,14 +93,20 @@ typedef struct _exr_decode_pipeline
     exr_const_context_t context;
     exr_chunk_info_t    chunk;
 
-    /** How many lines of the chunk to skip filling, assumes the
-     * pointer is at the beginning of data (i.e. includes this
-     * skip so does not need to be adjusted
+    /** How many lines at the start of the chunk to skip filling. The
+     * output pointers (decode_to_ptr) refer to the first requested
+     * line, i.e. the first line after this skip.
+     *
+     * user_line_begin_skip and user_line_end_ignore must both be
+     * non-negative and sum to no more than chunk.height.
      */
     int32_t user_line_begin_skip;
 
-    /** How many lines of the chunk to ignore at the end, assumes the
-     * output is meant to be N lines smaller
+    /** How many lines at the end of the chunk to ignore. Assumes the output
+     * is meant to be N lines smaller.
+     *
+     * user_line_begin_skip and user_line_end_ignore must both be
+     * non-negative and sum to no more than chunk.height.
      */
     int32_t user_line_end_ignore;
 
