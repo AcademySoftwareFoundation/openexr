@@ -13,10 +13,7 @@
 #include "ImfRgbaFile.h"
 #include <assert.h>
 #include <stdio.h>
-
-#ifndef ILM_IMF_TEST_IMAGEDIR
-#    define ILM_IMF_TEST_IMAGEDIR
-#endif
+#include "testImageDir.h"
 
 using namespace OPENEXR_IMF_NAMESPACE;
 using namespace std;
@@ -88,7 +85,7 @@ testMalformedImages (const std::string&)
     {
         // id:000012,sig:11,src:000328+001154,op:splice,rep:16
         caught = false;
-        readImage (ILM_IMF_TEST_IMAGEDIR "comp_short_decode_piz.exr");
+        readImage (testImagePath ("comp_short_decode_piz.exr").c_str ());
         cerr << "Malformed Images : InputFile : incorrect input file passed\n";
         assert (false);
     }
@@ -103,7 +100,7 @@ testMalformedImages (const std::string&)
     {
         // id:000077,sig:11,src:002575,op:havoc,rep:4
         caught = false;
-        readImage (ILM_IMF_TEST_IMAGEDIR "comp_invalid_unknown.exr");
+        readImage (testImagePath ("comp_invalid_unknown.exr").c_str ());
         cerr << "Malformed Images : InputFile : incorrect input file passed\n";
         assert (false);
     }
@@ -118,7 +115,7 @@ testMalformedImages (const std::string&)
     {
         // id:000103,sig:11,src:002037+004745,op:splice,rep:2
         caught = false;
-        readImage (ILM_IMF_TEST_IMAGEDIR "comp_early_eof_piz.exr");
+        readImage (testImagePath ("comp_early_eof_piz.exr").c_str ());
         cerr << "Malformed Images : InputFile : incorrect input file passed\n";
         assert (false);
     }
@@ -137,14 +134,16 @@ testMalformedImages (const std::string&)
     // information doesn't cause any unexpected exceptions.
 
     // id:000087,sig:11,src:000562+000300,op:splice,rep:2
-    readBadBoundsImage (ILM_IMF_TEST_IMAGEDIR "comp_bad_pos_bounds_piz.exr");
+    readBadBoundsImage (testImagePath ("comp_bad_pos_bounds_piz.exr").c_str ());
 
     // id:000104,sig:11,src:001329+000334,op:splice,rep:2
-    readBadBoundsImage (ILM_IMF_TEST_IMAGEDIR "comp_bad_pos_bounds_pxr24.exr");
+    readBadBoundsImage (
+        testImagePath ("comp_bad_pos_bounds_pxr24.exr").c_str ());
 
     // id:000131,sig:11,src:000514+002831,op:splice,rep:16
-    readBadBoundsImage (ILM_IMF_TEST_IMAGEDIR "comp_bad_neg_bounds_pxr24.exr");
+    readBadBoundsImage (
+        testImagePath ("comp_bad_neg_bounds_pxr24.exr").c_str ());
 
     // id:000132,sig:11,src:000895,op:havoc,rep:32
-    readBadBoundsImage (ILM_IMF_TEST_IMAGEDIR "comp_bad_bounds_piz.exr");
+    readBadBoundsImage (testImagePath ("comp_bad_bounds_piz.exr").c_str ());
 }

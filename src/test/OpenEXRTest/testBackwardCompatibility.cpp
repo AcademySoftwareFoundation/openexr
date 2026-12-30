@@ -47,10 +47,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
-
-#ifndef ILM_IMF_TEST_IMAGEDIR
-#    define ILM_IMF_TEST_IMAGEDIR
-#endif
+#include "testImageDir.h"
 
 namespace IMF = OPENEXR_IMF_NAMESPACE;
 using namespace IMF;
@@ -293,13 +290,13 @@ diffScanlineImages (
     generateScanlinePlanarImage (planarScanlineName.c_str ());
     diffImageFiles (
         planarScanlineName.c_str (),
-        ILM_IMF_TEST_IMAGEDIR "v1.7.test.planar.exr");
+        testImagePath ("v1.7.test.planar.exr").c_str ());
 
     // Interleaved Images
     generateScanlineInterleavedImage (interleavedScanlineName.c_str ());
     diffImageFiles (
         interleavedScanlineName.c_str (),
-        ILM_IMF_TEST_IMAGEDIR "v1.7.test.interleaved.exr");
+        testImagePath ("v1.7.test.interleaved.exr").c_str ());
 }
 
 void
@@ -353,7 +350,8 @@ diffTiledImages (const std::string& fn)
 {
     // Planar Images
     generateTiledImage (fn.c_str ());
-    diffImageFiles (fn.c_str (), ILM_IMF_TEST_IMAGEDIR "v1.7.test.tiled.exr");
+    diffImageFiles (
+        fn.c_str (), testImagePath ("v1.7.test.tiled.exr").c_str ());
 }
 
 } // namespace

@@ -29,15 +29,12 @@
 #include <vector>
 
 #include <assert.h>
+#include "testImageDir.h"
 
 namespace IMF = OPENEXR_IMF_NAMESPACE;
 using namespace IMF;
 using namespace std;
 using namespace IMATH_NAMESPACE;
-
-#ifndef ILM_IMF_TEST_IMAGEDIR
-#    define ILM_IMF_TEST_IMAGEDIR
-#endif
 
 namespace
 {
@@ -417,19 +414,19 @@ testBadTypeAttributes (const std::string& tempDir)
 {
     cout << "Testing whether bad type attributes are fixed on read... " << endl;
 
-    testTiledWithBadAttribute (ILM_IMF_TEST_IMAGEDIR
-                               "tiled_with_scanlineimage_type.exr");
-    testTiledWithBadAttribute (ILM_IMF_TEST_IMAGEDIR
-                               "tiled_with_deepscanline_type.exr");
-    testTiledWithBadAttribute (ILM_IMF_TEST_IMAGEDIR
-                               "tiled_with_deeptile_type.exr");
+    testTiledWithBadAttribute (
+        testImagePath ("tiled_with_scanlineimage_type.exr").c_str ());
+    testTiledWithBadAttribute (
+        testImagePath ("tiled_with_deepscanline_type.exr").c_str ());
+    testTiledWithBadAttribute (
+        testImagePath ("tiled_with_deeptile_type.exr").c_str ());
 
-    testScanLineWithBadAttribute (ILM_IMF_TEST_IMAGEDIR
-                                  "scanline_with_tiledimage_type.exr");
-    testScanLineWithBadAttribute (ILM_IMF_TEST_IMAGEDIR
-                                  "scanline_with_deeptiled_type.exr");
-    testScanLineWithBadAttribute (ILM_IMF_TEST_IMAGEDIR
-                                  "scanline_with_deepscanline_type.exr");
+    testScanLineWithBadAttribute (
+        testImagePath ("scanline_with_tiledimage_type.exr").c_str ());
+    testScanLineWithBadAttribute (
+        testImagePath ("scanline_with_deeptiled_type.exr").c_str ());
+    testScanLineWithBadAttribute (
+        testImagePath ("scanline_with_deepscanline_type.exr").c_str ());
 
     cout << "Testing whether bad type attributes are fixed on write... "
          << endl;
