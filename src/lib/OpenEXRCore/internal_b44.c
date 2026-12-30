@@ -396,7 +396,14 @@ compress_b44_impl (exr_encode_pipeline_t* encode, int flat_field)
 
     nOut    = 0;
     scratch = encode->scratch_buffer_1;
-    for (int c = 0; c < encode->channel_count; ++c)
+    /*
+     * If the compressed data would not fit in the output buffer, abandon
+     * compression partway through and fall back to storing the pixel
+     * data uncompressed, below. insufficient_space is checked after each
+     * loop level to unwind out of the per-channel/per-block loops.
+     */
+    int insufficient_space = 0;
+    for (int c = 0; c < encode->channel_count && !insufficient_space; ++c)
     {
         const exr_coding_channel_info_t* curc = encode->channels + c;
 
@@ -409,8 +416,11 @@ compress_b44_impl (exr_encode_pipeline_t* encode, int flat_field)
 
         if (curc->data_type != EXR_PIXEL_HALF)
         {
-            if (nOut + nBytes > encode->compressed_alloc_size)
-                return EXR_ERR_OUT_OF_MEMORY;
+            if (nBytes > encode->compressed_alloc_size - nOut)
+            {
+                insufficient_space = 1;
+                break;
+            }
             memcpy (out, scratch, nBytes);
             out += nBytes;
             scratch += nBytes;
@@ -418,7 +428,7 @@ compress_b44_impl (exr_encode_pipeline_t* encode, int flat_field)
             continue;
         }
 
-        for (int y = 0; y < ny; y += 4)
+        for (int y = 0; y < ny && !insufficient_space; y += 4)
         {
             //
             // Copy the next 4x4 pixel block into array s.
@@ -444,7 +454,7 @@ compress_b44_impl (exr_encode_pipeline_t* encode, int flat_field)
                 row3 = row2;
             }
 
-            for (int x = 0; x < nx; x += 4)
+            for (int x = 0; x < nx && !insufficient_space; x += 4)
             {
                 uint16_t s[16];
 
@@ -483,18 +493,26 @@ compress_b44_impl (exr_encode_pipeline_t* encode, int flat_field)
 
                 if (curc->p_linear) convertFromLinear (s);
 
+                if (encode->compressed_alloc_size - nOut < 14)
+                {
+                    insufficient_space = 1;
+                    break;
+                }
+
                 wcount = pack (s, out, flat_field, !(curc->p_linear));
                 out += wcount;
                 nOut += (uint64_t) wcount;
-                if (nOut + 14 > encode->compressed_alloc_size)
-                    return EXR_ERR_OUT_OF_MEMORY;
             }
         }
         scratch += nBytes;
     }
 
+    if (insufficient_space) nOut = encode->packed_bytes;
+
     if (nOut >= encode->packed_bytes)
     {
+        if (encode->packed_bytes > encode->compressed_alloc_size)
+            return EXR_ERR_OUT_OF_MEMORY;
         memcpy (
             encode->compressed_buffer,
             encode->packed_buffer,
