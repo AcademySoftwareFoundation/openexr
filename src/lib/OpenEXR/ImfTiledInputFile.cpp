@@ -16,6 +16,7 @@
 #include "IlmThreadPool.h"
 #if ILMTHREAD_THREADING_ENABLED
 #    include "IlmThreadProcessGroup.h"
+#    include <exception>
 #    include <mutex>
 #endif
 
@@ -66,7 +67,15 @@ struct TileProcess
 };
 
 #if ILMTHREAD_THREADING_ENABLED
-using TileProcessGroup = ILMTHREAD_NAMESPACE::ProcessGroup<TileProcess>;
+struct TileProcessGroup : ILMTHREAD_NAMESPACE::ProcessGroup<TileProcess>
+{
+    using ProcessGroup::ProcessGroup;
+
+    // Chunk lookups can now fail on a worker. Preserve InputExc rather
+    // than converting a missing tile into a decoder IoExc.
+    std::mutex         mutex;
+    std::exception_ptr inputError;
+};
 #endif
 
 } // empty namespace
@@ -106,6 +115,9 @@ struct TiledInputFile::Data
             throw IEX_NAMESPACE::ArgExc ("Unable to query number of tile levels");
     }
 
+    void readTileInfo (
+        int tx, int ty, int lx, int ly, exr_chunk_info_t& info) const;
+
     void readTiles (int dx1, int dx2, int dy1, int dy2, int lx, int ly);
 
     Context* _ctxt;
@@ -141,12 +153,14 @@ struct TiledInputFile::Data
             Data*                   ifd,
             TileProcessGroup*       tileg,
             const FrameBuffer*      outfb,
-            const exr_chunk_info_t& cinfo)
+            const exr_chunk_info_t& cinfo,
+            int                     count)
             : Task (group)
             , _outfb (outfb)
             , _ifd (ifd)
             , _tile (tileg->pop ())
             , _tile_group (tileg)
+            , _count (count)
         {
             _tile->cinfo = cinfo;
         }
@@ -159,13 +173,12 @@ struct TiledInputFile::Data
         void execute () override;
 
     private:
-        void run_decode ();
-
         const FrameBuffer* _outfb;
         Data*              _ifd;
 
         TileProcess*       _tile;
         TileProcessGroup*  _tile_group;
+        int                _count;
     };
 #endif
 };
@@ -760,15 +773,36 @@ TiledInputFile::tileOrder (int dx[], int dy[], int lx[], int ly[]) const
     }
 }
 
+inline void TiledInputFile::Data::readTileInfo (
+    int tx, int ty, int lx, int ly, exr_chunk_info_t& info) const
+{
+    exr_result_t rv = exr_read_tile_chunk_info (
+        *_ctxt, partNumber, tx, ty, lx, ly, &info);
+    if (EXR_ERR_INCOMPLETE_CHUNK_TABLE == rv)
+    {
+        THROW (
+            IEX_NAMESPACE::InputExc,
+            "Tile (" << tx << ", " << ty << ", " << lx << ", " << ly
+            << ") is missing.");
+    }
+    else if (EXR_ERR_SUCCESS != rv)
+        throw IEX_NAMESPACE::InputExc ("Unable to query tile information");
+}
+
 void TiledInputFile::Data::readTiles (int dx1, int dx2, int dy1, int dy2, int lx, int ly)
 {
-    int nTiles = dx2 - dx1 + 1;
-    nTiles *= dy2 - dy1 + 1;
-
-    exr_chunk_info_t      cinfo;
 #if ILMTHREAD_THREADING_ENABLED
-    if (nTiles > 1 && numThreads > 1)
+    if ((dx1 != dx2 || dy1 != dy2) && numThreads > 1)
     {
+        // Amortize task dispatch and decoder handoff for small tiles.
+        // Target at most 64x64 pixels per task, cap very small tiles at
+        // 32 per task, and leave at least four tasks per worker when possible.
+        const uint64_t nx     = int64_t (dx2) - dx1 + 1;
+        const uint64_t ny     = int64_t (dy2) - dy1 + 1;
+        const uint64_t pixels = uint64_t (tile_x_size) * tile_y_size;
+        const uint64_t batch = std::max<uint64_t> (
+            1, std::min<uint64_t> ({32, 4096 / pixels, nx * ny / numThreads / 4}));
+
         // we need the lifetime of this to last longer than the
         // lifetime of the task group below such that we don't get use
         // after free type error, so use scope rules to accomplish
@@ -778,28 +812,26 @@ void TiledInputFile::Data::readTiles (int dx1, int dx2, int dy1, int dy2, int lx
         {
             ILMTHREAD_NAMESPACE::TaskGroup tg;
 
+            // Keep each batch within one requested row. The caller looks
+            // up the first chunk as before; workers fetch the remaining
+            // headers so the caller doesn't serialize all the reads.
             for (int ty = dy1; ty <= dy2; ++ty)
             {
-                for (int tx = dx1; tx <= dx2; ++tx)
+                for (int tx = dx1; tx <= dx2;)
                 {
-                    exr_result_t rv = exr_read_tile_chunk_info (
-                        *_ctxt, partNumber, tx, ty, lx, ly, &cinfo);
-                    if (EXR_ERR_INCOMPLETE_CHUNK_TABLE == rv)
-                    {
-                        THROW (
-                            IEX_NAMESPACE::InputExc,
-                            "Tile (" << tx << ", " << ty << ", " << lx << ", " << ly
-                            << ") is missing.");
-                    }
-                    else if (EXR_ERR_SUCCESS != rv)
-                        throw IEX_NAMESPACE::InputExc ("Unable to query tile information");
-
+                    exr_chunk_info_t cinfo;
+                    readTileInfo (tx, ty, lx, ly, cinfo);
+                    const int count = static_cast<int> (
+                        std::min<uint64_t> (batch, int64_t (dx2) - tx + 1));
                     ILMTHREAD_NAMESPACE::ThreadPool::addGlobalTask (
-                        new TileBufferTask (&tg, this, &tpg, &frameBuffer, cinfo) );
+                        new TileBufferTask (
+                            &tg, this, &tpg, &frameBuffer, cinfo, count));
+                    tx += count;
                 }
             }
         }
 
+        if (tpg.inputError) std::rethrow_exception (tpg.inputError);
         tpg.throw_on_failure ();
     }
     else
@@ -811,18 +843,8 @@ void TiledInputFile::Data::readTiles (int dx1, int dx2, int dy1, int dy2, int lx
         {
             for (int tx = dx1; tx <= dx2; ++tx)
             {
-                exr_result_t rv = exr_read_tile_chunk_info (
-                    *_ctxt, partNumber, tx, ty, lx, ly, &cinfo);
-                if (EXR_ERR_INCOMPLETE_CHUNK_TABLE == rv)
-                {
-                    THROW (
-                        IEX_NAMESPACE::InputExc,
-                        "Tile (" << tx << ", " << ty << ", " << lx << ", " << ly
-                        << ") is missing.");
-                }
-                else if (EXR_ERR_SUCCESS != rv)
-                    throw IEX_NAMESPACE::InputExc ("Unable to query tile information");
-
+                exr_chunk_info_t cinfo;
+                readTileInfo (tx, ty, lx, ly, cinfo);
                 tp.cinfo = cinfo;
                 tp.run_decode (
                     *_ctxt,
@@ -841,11 +863,21 @@ void TiledInputFile::Data::TileBufferTask::execute ()
 {
     try
     {
-        _tile->run_decode (
-            *(_ifd->_ctxt),
-            _ifd->partNumber,
-            _outfb,
-            _ifd->fill_list);
+        auto& info = _tile->cinfo;
+        for (int i = 0; i < _count; ++i)
+        {
+            if (i != 0)
+                _ifd->readTileInfo (
+                    info.start_x + 1, info.start_y, info.level_x, info.level_y, info);
+            _tile->run_decode (
+                *(_ifd->_ctxt), _ifd->partNumber, _outfb, _ifd->fill_list);
+        }
+    }
+    catch (const IEX_NAMESPACE::InputExc&)
+    {
+        std::lock_guard<std::mutex> lock (_tile_group->mutex);
+        if (!_tile_group->inputError)
+            _tile_group->inputError = std::current_exception ();
     }
     catch (std::exception &e)
     {
