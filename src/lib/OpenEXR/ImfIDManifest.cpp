@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string_view>
 
 //
 // debugging only
@@ -56,34 +57,6 @@ namespace
 // map of strings to index of string in table
 typedef std::map<std::string, int> indexedStringSet;
 
-// when handling vectors/sets of strings, the string is got by dereferencing the pointer/iterator
-template <class T>
-size_t
-stringSize (const T& i)
-{
-    return i->size ();
-}
-
-template <class T>
-const char*
-cStr (const T& i)
-{
-    return i->c_str ();
-}
-
-/*
-    // but for indexedStringSet the string is the first of the iterator pair
-    size_t stringSize(indexedStringSet::const_iterator &i )
-    {
-        return i->first.size();
-    }
-    
-    const char* cStr(indexedStringSet::const_iterator &i)
-    {
-       return i->first.c_str();
-    }
-    */
-
 size_t
 getVariableLengthIntegerSize (uint64_t value)
 {
@@ -101,243 +74,183 @@ getVariableLengthIntegerSize (uint64_t value)
     return 10;
 }
 
-uint64_t
-readVariableLengthInteger (const char*& readPtr, const char* endPtr)
+//
+// Reads the serialized manifest. All reads go through take(), which checks
+// that enough data is left. So a damaged manifest can't cause a read beyond
+// the end of the data.
+//
+class ManifestReader
 {
-    // bytes are stored LSB first, so each byte that is read from the stream must be
-    // shifted before mixing into the existing length
-    int           shift = 0;
-    unsigned char byte  = 0;
-    uint64_t      value = 0;
-    do
+public:
+    ManifestReader (const char* data, const char* endOfData)
+        : _rest (data, data < endOfData ? endOfData - data : 0)
+    {}
+
+    // the next length bytes
+    std::string_view take (uint64_t length)
     {
-        if (readPtr >= endPtr)
+        if (length > _rest.size ())
+        {
+            throw IEX_NAMESPACE::InputExc ("IDManifest too small");
+        }
+        std::string_view bytes = _rest.substr (0, size_t (length));
+        _rest.remove_prefix (size_t (length));
+        return bytes;
+    }
+
+    // a value of fixed size
+    template <class T> void read (T& value)
+    {
+        const char* ptr = take (Xdr::size<T> ()).data ();
+        Xdr::read<CharPtrIO> (ptr, value);
+    }
+
+    uint64_t readVariableLengthInteger ()
+    {
+        // bytes are stored LSB first, so each byte that is read from the stream must be
+        // shifted before mixing into the existing length
+        int           shift = 0;
+        unsigned char byte  = 0;
+        uint64_t      value = 0;
+        do
+        {
+            // Each chunk contributes at most 7 bits; shifts must stay < 64 or
+            // (byte & 127) << shift has undefined behavior (C++).
+            if (shift >= 64)
+            {
+                throw IEX_NAMESPACE::InputExc (
+                    "Invalid variable-length integer in IDManifest");
+            }
+            read (byte);
+            // top bit of byte isn't part of actual number, it just indicates there's more info to come
+            // so take bottom 7 bits, shift them to the right place, and insert them
+            //
+            value |= (uint64_t (byte & 127)) << shift;
+            shift += 7;
+            // while top bit set on previous byte, there is more to come
+        } while (byte & 128);
+        return value;
+    }
+
+    // a length of four bytes, and then the string
+    void readPascalString (string& outputString)
+    {
+        unsigned int length;
+        read (length);
+        outputString = take (length);
+    }
+
+    //
+    // read a list of strings into the given container
+    // format is:
+    // numberOfStrings
+    //  length of string 0
+    //  length of string 1
+    //  ...
+    //  string 0
+    //  string 1
+    //  ...
+    //  (the sizes come first then the strings because that helps compression performance)
+    //
+    template <class T> void readStringList (T& outputVector)
+    {
+        int numberOfStrings;
+        read (numberOfStrings);
+        if (numberOfStrings < 0)
         {
             throw IEX_NAMESPACE::InputExc (
-                "IDManifest too small for variable length integer");
+                "Negative count for number of strings");
         }
-        // Each chunk contributes at most 7 bits; shifts must stay < 64 or
-        // (byte & 127) << shift has undefined behavior (C++).
-        if (shift >= 64)
-        {
-            throw IEX_NAMESPACE::InputExc (
-                "Invalid variable-length integer in IDManifest");
-        }
-        byte = *(unsigned char*) readPtr++;
-        // top bit of byte isn't part of actual number, it just indicates there's more info to come
-        // so take bottom 7 bits, shift them to the right place, and insert them
+
         //
-        value |= (uint64_t (byte & 127)) << shift;
-        shift += 7;
-    } while (byte &
-             128); //while top bit set on previous byte, there is more to come
-    return value;
-}
-
-void
-writeVariableLengthInteger (char*& outPtr, uint64_t value)
-{
-    do
-    {
-        unsigned char byte = (unsigned char) (value & 127);
-        value >>= 7;
-        if (value > 0) { byte |= 128; }
-        *(unsigned char*) outPtr++ = byte;
-    } while (value > 0);
-}
-
-//
-// read a list of strings into the given container
-// format is:
-// numberOfStrings (unless numberOfStrings already passed in)
-//  length of string 0
-//  length of string 1
-//  ...
-//  string 0
-//  string 1
-//  ...
-//  (the sizes come first then the strings because that helps compression performance)
-//  note - updates readPtr to point to first byte after readStrings
-//
-
-template <class T>
-void
-readStringList (
-    const char*& readPtr,
-    const char*  endPtr,
-    T&           outputVector,
-    int          numberOfStrings = 0)
-{
-    if (numberOfStrings == 0)
-    {
-        if (readPtr + 4 > endPtr)
-        {
-            throw IEX_NAMESPACE::InputExc (
-                "IDManifest too small for string list size");
-        }
-        Xdr::read<CharPtrIO> (readPtr, numberOfStrings);
-    }
-
-
-    if (numberOfStrings < 0)
-    {
-        throw IEX_NAMESPACE::InputExc (
-            "Negative count for number of strings");
-    }
-
-    if (readPtr + numberOfStrings > endPtr)
-    {
-        throw IEX_NAMESPACE::InputExc (
-            "IDManifest too small for string length table");
-    }
-
-
-    //
-    // compute total table size
-    //
-    const char* tablePtr = readPtr;
-
-    size_t totalTableSize = 0;
-
-    for (int i = 0; i < numberOfStrings; ++i)
-    {
-        totalTableSize += readVariableLengthInteger (readPtr, endPtr);
-    }
-
-
-    if(readPtr + totalTableSize > endPtr)
-    {
-        throw IEX_NAMESPACE::InputExc ("IDManifest too small for string table");
-    }
-
-    //
-    // now tablePtr points to size of string in string table, and readPtr
-    // points to the string itself
-    //
-
-    for (int i = 0; i < numberOfStrings; ++i)
-    {
-
-        size_t length = readVariableLengthInteger (tablePtr, endPtr);
-        if (readPtr + length > endPtr)
-        {
-            throw IEX_NAMESPACE::InputExc ("IDManifest too small for string");
-        }
-        outputVector.insert (outputVector.end (), string (readPtr, length));
-        readPtr += length;
-    }
-}
-
-//
-// computes number of bytes required to serialize vector/set of strings
-//
-template <typename T>
-int
-getStringListSize (const T& stringList, size_t entries = 0)
-{
-    int totalSize = 0;
-    if (entries == 0)
-    {
-        totalSize += 4; // 4 bytes to store number of entries;
-    }
-    else
-    {
-        if (stringList.size () != entries)
-        {
-            throw IEX_NAMESPACE::InputExc (
-                "Incorrect number of components stored in ID Manifest");
-        }
-    }
-    for (typename T::const_iterator i = stringList.begin ();
-         i != stringList.end ();
-         ++i)
-    {
-        size_t length = stringSize (i);
-        totalSize += length;
-        // up to five bytes for variable length encoded size
-
-        totalSize += getVariableLengthIntegerSize (length);
-    }
-    return totalSize;
-}
-
-//
-// write string list to outPtr. if entries nonzero, omits number of entries,
-// but confirms 'entries' == T.size()
-//
-template <typename T>
-void
-writeStringList (char*& outPtr, const T& stringList, int entries = 0)
-{
-    int size = stringList.size ();
-    if (entries == 0) { Xdr::write<CharPtrIO> (outPtr, size); }
-    else
-    {
-        if (size != entries)
-        {
-            throw IEX_NAMESPACE::InputExc (
-                "Incorrect number of components stored in ID Manifest");
-        }
-    }
-    for (typename T::const_iterator i = stringList.begin ();
-         i != stringList.end ();
-         ++i)
-    {
-        int stringLength = stringSize (i);
+        // skip the lengths to get to the first string, then read each length
+        // together with its string
         //
-        // variable length encoding:
-        // values between 0 and 127 inclusive are stored in a single byte
-        // values between 128 and 16384 are encoded with two bytes: 1LLLLLLL 0MMMMMMMM where L and M are the least and most significant bits of the value
-        // in general, values are stored least significant values first, with the top bit of each byte indicating more values follow
-        // the top bit is clear in the last byte of the value
-        // (this scheme requires two bytes to store values above 1<<7, and five bytes to store values above 1<<28)
-        //
-
-        writeVariableLengthInteger (outPtr, stringLength);
+        ManifestReader lengths = *this;
+        for (int i = 0; i < numberOfStrings; ++i)
+        {
+            readVariableLengthInteger ();
+        }
+        for (int i = 0; i < numberOfStrings; ++i)
+        {
+            outputVector.insert (
+                outputVector.end (),
+                string (take (lengths.readVariableLengthInteger ())));
+        }
     }
 
-    for (typename T::const_iterator i = stringList.begin ();
-         i != stringList.end ();
-         ++i)
-    {
-        int stringLength = stringSize (i);
-        Xdr::write<CharPtrIO> (outPtr, (const char*) cStr (i), stringLength);
-    }
-}
+private:
+    std::string_view _rest;
+};
 
-int
-getStringSize (const string& str)
+//
+// Builds the serialized manifest. Everything is appended to the vector, which
+// grows as needed, so that no size has to be computed in advance.
+//
+class ManifestWriter
 {
-    return 4 + str.size ();
-}
-
-void
-readPascalString (
-    const char*& readPtr, const char* endPtr, string& outputString)
-{
-
-    if (readPtr + 4 > endPtr)
+public:
+    explicit ManifestWriter (vector<char>& data) : _data (data)
     {
-        throw IEX_NAMESPACE::InputExc ("IDManifest too small for string size");
+        _data.clear ();
     }
-    unsigned int length = 0;
-    Xdr::read<CharPtrIO> (readPtr, length);
 
-    if (readPtr + length > endPtr)
+    // a value of fixed size
+    template <class T> void write (T value)
     {
-        throw IEX_NAMESPACE::InputExc ("IDManifest too small for string");
+        const size_t offset = _data.size ();
+        _data.resize (offset + Xdr::size<T> ());
+        char* ptr = &_data[offset];
+        Xdr::write<CharPtrIO> (ptr, value);
     }
-    outputString = string ((const char*) readPtr, length);
-    readPtr += length;
-}
 
-void
-writePascalString (char*& outPtr, const string& str)
-{
-    unsigned int length = str.size ();
-    Xdr::write<CharPtrIO> ((char*&) outPtr, length);
-    Xdr::write<CharPtrIO> ((char*&) outPtr, (const char*) str.c_str (), length);
-}
+    //
+    // variable length encoding:
+    // values between 0 and 127 inclusive are stored in a single byte
+    // values between 128 and 16384 are encoded with two bytes: 1LLLLLLL 0MMMMMMMM where L and M are the least and most significant bits of the value
+    // in general, values are stored least significant values first, with the top bit of each byte indicating more values follow
+    // the top bit is clear in the last byte of the value
+    // (this scheme requires two bytes to store values above 1<<7, and five bytes to store values above 1<<28)
+    //
+    void writeVariableLengthInteger (uint64_t value)
+    {
+        do
+        {
+            unsigned char byte = (unsigned char) (value & 127);
+            value >>= 7;
+            if (value > 0) { byte |= 128; }
+            _data.push_back (char (byte));
+        } while (value > 0);
+    }
+
+    void writePascalString (const string& str)
+    {
+        write ((unsigned int) (str.size ()));
+        writeBytes (str);
+    }
+
+    // see ManifestReader::readStringList for the format
+    template <class T> void writeStringList (const T& stringList)
+    {
+        write (int (stringList.size ()));
+        for (const string& str: stringList)
+        {
+            writeVariableLengthInteger (str.size ());
+        }
+        for (const string& str: stringList)
+        {
+            writeBytes (str);
+        }
+    }
+
+private:
+    void writeBytes (const string& str)
+    {
+        _data.insert (_data.end (), str.begin (), str.end ());
+    }
+
+    vector<char>& _data;
+};
 
 } // namespace
 
@@ -349,14 +262,10 @@ IDManifest::IDManifest (const char* data, const char* endOfData)
 void
 IDManifest::init (const char* data, const char* endOfData)
 {
-    if (data + sizeof (unsigned int) > endOfData)
-    {
-        throw IEX_NAMESPACE::InputExc (
-            "IDManifest too small for version field");
-    }
+    ManifestReader reader (data, endOfData);
 
     unsigned int version;
-    Xdr::read<CharPtrIO> (data, version);
+    reader.read (version);
     if (version != 0)
     {
         throw IEX_NAMESPACE::InputExc ("Unrecognized IDmanifest version");
@@ -366,7 +275,7 @@ IDManifest::init (const char* data, const char* endOfData)
     // first comes list of all strings used in manifest
     //
     vector<string> stringList;
-    readStringList (data, endOfData, stringList);
+    reader.readStringList (stringList);
 
     //
     // expand the strings in the stringlist
@@ -422,24 +331,15 @@ IDManifest::init (const char* data, const char* endOfData)
     vector<char> seen (stringList.size ());
 
     int rleLength;
-    if (endOfData < data + 4)
-    {
-        throw IEX_NAMESPACE::InputExc ("IDManifest too small");
-    }
-
-    Xdr::read<CharPtrIO> (data, rleLength);
+    reader.read (rleLength);
 
     int currentIndex = 0;
     for (int i = 0; i < rleLength; ++i)
     {
         int first;
         int last;
-        if (endOfData < data + 8)
-        {
-            throw IEX_NAMESPACE::InputExc ("IDManifest too small");
-        }
-        Xdr::read<CharPtrIO> (data, first);
-        Xdr::read<CharPtrIO> (data, last);
+        reader.read (first);
+        reader.read (last);
 
         if (first < 0 || last < 0 || first > last ||
             first >= int (stringList.size ()) ||
@@ -475,12 +375,7 @@ IDManifest::init (const char* data, const char* endOfData)
     //
     int manifestEntries;
 
-    if (endOfData < data + 4)
-    {
-        throw IEX_NAMESPACE::InputExc ("IDManifest too small");
-    }
-
-    Xdr::read<CharPtrIO> (data, manifestEntries);
+    reader.read (manifestEntries);
 
     _manifest.clear ();
 
@@ -499,29 +394,21 @@ IDManifest::init (const char* data, const char* endOfData)
         //
         // read header of this manifest entry
         //
-        readStringList (data, endOfData, m._channels);
-        readStringList (data, endOfData, m._components);
+        reader.readStringList (m._channels);
+        reader.readStringList (m._components);
 
         char lifetime;
-        if (endOfData < data + 4)
-        {
-            throw IEX_NAMESPACE::InputExc ("IDManifest too small");
-        }
-        Xdr::read<CharPtrIO> (data, lifetime);
+        reader.read (lifetime);
 
         m.setLifetime (IdLifetime (lifetime));
-        readPascalString (data, endOfData, m._hashScheme);
-        readPascalString (data, endOfData, m._encodingScheme);
+        reader.readPascalString (m._hashScheme);
+        reader.readPascalString (m._encodingScheme);
 
-        if (endOfData < data + 5)
-        {
-            throw IEX_NAMESPACE::InputExc ("IDManifest too small");
-        }
         char storageScheme;
-        Xdr::read<CharPtrIO> (data, storageScheme);
+        reader.read (storageScheme);
 
         int tableSize;
-        Xdr::read<CharPtrIO> (data, tableSize);
+        reader.read (tableSize);
 
         uint64_t previousId = 0;
 
@@ -532,25 +419,17 @@ IDManifest::init (const char* data, const char* endOfData)
             switch (storageScheme)
             {
                 case 0: {
-                    if (endOfData < data + 8)
-                    {
-                        throw IEX_NAMESPACE::InputExc ("IDManifest too small");
-                    }
-                    Xdr::read<CharPtrIO> (data, id);
+                    reader.read (id);
                     break;
                 }
                 case 1: {
-                    if (endOfData < data + 4)
-                    {
-                        throw IEX_NAMESPACE::InputExc ("IDManifest too small");
-                    }
                     unsigned int id32;
-                    Xdr::read<CharPtrIO> (data, id32);
+                    reader.read (id32);
                     id = id32;
                     break;
                 }
                 default: {
-                    id = readVariableLengthInteger (data, endOfData);
+                    id = reader.readVariableLengthInteger ();
                 }
             }
 
@@ -570,9 +449,8 @@ IDManifest::init (const char* data, const char* endOfData)
             (insertion.first)->second.resize (m.getComponents ().size ());
             for (size_t i = 0; i < m.getComponents ().size (); ++i)
             {
-                int stringIndex = readVariableLengthInteger (data, endOfData);
-                if (size_t (stringIndex) >= stringList.size () ||
-                    stringIndex < 0)
+                uint64_t stringIndex = reader.readVariableLengthInteger ();
+                if (stringIndex >= stringList.size ())
                 {
                     throw IEX_NAMESPACE::InputExc (
                         "Bad string index in IDManifest");
@@ -856,39 +734,49 @@ IDManifest::serialize (std::vector<char>& data) const
     }
 #endif
 
-    // now compute size of uncompressed memory block for serialization
-
-    int outputSize =
-        8; // at least need four bytes for integer to store number of channel manifests, plus four bytes to indicate version pattern
-
-    outputSize += getStringListSize (prefixedStringList);
+    ManifestWriter writer (data);
 
     //
-    // RLE mapping table size - number of entries followed by eight bytes for each run length
+    // zeroes to indicate this is version 0 of the header
     //
-    outputSize += RLEmapping.size () * 8 + 4;
+    writer.write (int (0));
 
     //
-    // track which storage scheme is optimal for storing the IDs of each type
-    // ID storage scheme: 0 = 8 bytes per ID, 1 = 4 bytes per ID, 2 = variable
+    // table of strings
     //
+    writer.writeStringList (prefixedStringList);
 
-    std::vector<char> storageSchemes;
+    //
+    // RLE block - number of entries followed by the first and last index of each run
+    //
+    writer.write (int (RLEmapping.size ()));
+    for (size_t i = 0; i < RLEmapping.size (); ++i)
+    {
+        writer.write (RLEmapping[i].first);
+        writer.write (RLEmapping[i].second);
+    }
+
+    //
+    // number of manifests
+    //
+    writer.write (int (_manifest.size ()));
 
     for (size_t groupNumber = 0; groupNumber < _manifest.size (); ++groupNumber)
     {
         const ChannelGroupManifest& m = _manifest[groupNumber];
-        outputSize += getStringListSize (m._channels); //size of channel group
-        outputSize +=
-            getStringListSize (m._components); //size of component list
-        outputSize += 1;                       //size of lifetime enum
-        outputSize += getStringSize (m._hashScheme);
-        outputSize += getStringSize (m._encodingScheme);
+        //
+        // manifest header
+        //
+        writer.writeStringList (m._channels);
+        writer.writeStringList (m._components);
+        writer.write (char (m._lifeTime));
+        writer.writePascalString (m._hashScheme);
+        writer.writePascalString (m._encodingScheme);
 
-        outputSize += 1; // ID scheme
-        outputSize +=
-            4; // size of storage for number of 32 bit entries in ID table
-
+        //
+        // find the smallest storage scheme for the IDs of this manifest
+        // ID storage scheme: 0 = 8 bytes per ID, 1 = 4 bytes per ID, 2 = variable
+        //
         uint64_t previousId                 = 0;
         uint64_t IdStorageForVariableScheme = 0;
         bool     canUse32Bits               = true;
@@ -897,115 +785,24 @@ IDManifest::serialize (std::vector<char>& data) const
              i != m._table.end ();
              ++i)
         {
-
             uint64_t idToStore = i->first - previousId;
             IdStorageForVariableScheme +=
                 getVariableLengthIntegerSize (idToStore);
             if (idToStore >= 1llu << 32) { canUse32Bits = false; }
             previousId = i->first;
-
-            for (size_t s = 0; s < m._components.size (); ++s)
-            {
-                int stringID  = stringSet[i->second[s]];
-                int idToWrite = stringIndices[stringID];
-                outputSize += getVariableLengthIntegerSize (idToWrite);
-            }
         }
-        // pick best scheme to use to store IDs
-        if (canUse32Bits)
+
+        char scheme = canUse32Bits ? 1 : 0;
+        if (IdStorageForVariableScheme <
+            m._table.size () * (canUse32Bits ? 4 : 8))
         {
-            if (IdStorageForVariableScheme < m._table.size () * 4)
-            {
-                //
-                // variable storage smaller than fixed 32 bit, so use that
-                //
-                storageSchemes.push_back (2);
-                outputSize += IdStorageForVariableScheme;
-            }
-            else
-            {
-                //
-                // variable scheme bigger than fixed 32 bit, but all ID differences fit into 32 bits
-                //
-                storageSchemes.push_back (1);
-                outputSize += m._table.size () * 4;
-            }
+            scheme = 2;
         }
-        else
-        {
-            if (IdStorageForVariableScheme < m._table.size () * 8)
-            {
-                //
-                // variable storage smaller than fixed 64 bit, so use that
-                //
-                storageSchemes.push_back (2);
-                outputSize += IdStorageForVariableScheme;
-            }
-            else
-            {
-                //
-                // variable scheme bigger than fixed 64 bit, and some ID differences bigger than 32 bit
-                //
-                storageSchemes.push_back (0);
-                outputSize += m._table.size () * 8;
-            }
-        }
-    }
+        writer.write (scheme);
 
-    //
-    // resize output array
-    //
-    data.resize (outputSize);
+        writer.write (int (m._table.size ()));
 
-    //
-    // populate output array
-    //
-    char* outPtr = &data[0];
-
-    //
-    // zeroes to indicate this is version 0 of the header
-    //
-    Xdr::write<CharPtrIO> (outPtr, int (0));
-
-    //
-    // table of strings
-    //
-    writeStringList (outPtr, prefixedStringList);
-
-    //
-    // RLE block
-    //
-    Xdr::write<CharPtrIO> (outPtr, int (RLEmapping.size ()));
-    for (size_t i = 0; i < RLEmapping.size (); ++i)
-    {
-        Xdr::write<CharPtrIO> (outPtr, RLEmapping[i].first);
-        Xdr::write<CharPtrIO> (outPtr, RLEmapping[i].second);
-    }
-
-    //
-    // number of manifests
-    //
-    Xdr::write<CharPtrIO> (outPtr, int (_manifest.size ()));
-    int manifestIndex = 0;
-
-    for (size_t groupNumber = 0; groupNumber < _manifest.size (); ++groupNumber)
-    {
-        const ChannelGroupManifest& m = _manifest[groupNumber];
-        //
-        // manifest header
-        //
-        writeStringList (outPtr, m._channels);
-        writeStringList (outPtr, m._components);
-        Xdr::write<CharPtrIO> (outPtr, char (m._lifeTime));
-        writePascalString (outPtr, m._hashScheme);
-        writePascalString (outPtr, m._encodingScheme);
-
-        char scheme = storageSchemes[manifestIndex];
-        Xdr::write<CharPtrIO> (outPtr, scheme);
-
-        Xdr::write<CharPtrIO> (outPtr, int (m._table.size ()));
-
-        uint64_t previousId = 0;
+        previousId = 0;
         //
         // table
         //
@@ -1018,30 +815,19 @@ IDManifest::serialize (std::vector<char>& data) const
             uint64_t idToWrite = i->first - previousId;
             switch (scheme)
             {
-                case 0: Xdr::write<CharPtrIO> (outPtr, idToWrite); break;
-                case 1:
-                    Xdr::write<CharPtrIO> (outPtr, (unsigned int) idToWrite);
-                    break;
-                case 2: writeVariableLengthInteger (outPtr, idToWrite);
+                case 0: writer.write (idToWrite); break;
+                case 1: writer.write ((unsigned int) idToWrite); break;
+                case 2: writer.writeVariableLengthInteger (idToWrite);
             }
 
             previousId = i->first;
 
             for (size_t s = 0; s < m._components.size (); ++s)
             {
-                int stringID  = stringSet[i->second[s]];
-                int idToWrite = stringIndices[stringID];
-                writeVariableLengthInteger (outPtr, idToWrite);
+                int stringID = stringSet[i->second[s]];
+                writer.writeVariableLengthInteger (stringIndices[stringID]);
             }
         }
-        manifestIndex++;
-    }
-    //
-    // check we've written the ID manifest correctly
-    //
-    if (outPtr != &data[0] + data.size ())
-    {
-        throw IEX_NAMESPACE::ArgExc ("Error - IDManifest size error");
     }
 }
 
