@@ -7,6 +7,7 @@
 
 #include "ImfNamespace.h"
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 OPENEXR_IMF_INTERNAL_NAMESPACE_SOURCE_ENTER
@@ -64,12 +65,29 @@ DeepCompositing::composite_pixel (
 struct sort_helper
 {
     const float** inputs;
-    bool          operator() (int a, int b)
+
+    // Return:
+    //  -1 if a < b
+    //   0 if a == b
+    //   1 if a > b
+    // Treat NaN as greater than every non-NaN value and equal to itself,
+    // so the result is a strict weak ordering.
+    static int compare (float a, float b)
     {
-        if (inputs[0][a] < inputs[0][b]) return true;
-        if (inputs[0][a] > inputs[0][b]) return false;
-        if (inputs[1][a] < inputs[1][b]) return true;
-        if (inputs[1][a] > inputs[1][b]) return false;
+        bool aNan = std::isnan (a);
+        bool bNan = std::isnan (b);
+        if (aNan || bNan) return aNan == bNan ? 0 : (aNan ? 1 : -1);
+        if (a < b) return -1;
+        if (a > b) return 1;
+        return 0;
+    }
+
+    bool operator() (int a, int b)
+    {
+        int c = compare (inputs[0][a], inputs[0][b]);
+        if (c != 0) return c < 0;
+        c = compare (inputs[1][a], inputs[1][b]);
+        if (c != 0) return c < 0;
         return a < b;
     }
     sort_helper (const float** i) : inputs (i) {}
