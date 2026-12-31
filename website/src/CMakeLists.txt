@@ -8,6 +8,8 @@ add_library(website_src OBJECT
     C_IStream_clear.cpp
 
     compression.cpp
+    coreDataWindow.c
+    coreStartRead.c
     envmap.cpp
     multithreading.cpp
     mergeOverlappingSamples.cpp
