@@ -57,6 +57,34 @@ option(OPENEXR_USE_DEFAULT_VISIBILITY "Makes the compile use default visibility 
 # object (if you enable this) that contains member to avoid double allocations
 option(OPENEXR_ENABLE_LARGE_STACK "Enables code to take advantage of large stack support"     OFF)
 
+# Hardening: use the checks of the C++ standard library, for example for the
+# index in std::vector and std::string. A failed check stops the program,
+# instead of reading or writing other memory. This doesn't change the ABI.
+#  0 : no checks
+#  1 : the checks that matter for security and cost little
+#  2 : more checks for wrong use of the library, which cost a bit more
+set(OPENEXR_HARDENING 0 CACHE STRING "Checks of the C++ standard library: 0=none, 1=fast, 2=extensive")
+set_property(CACHE OPENEXR_HARDENING PROPERTY STRINGS 0 1 2)
+if(NOT OPENEXR_HARDENING MATCHES "^[0-2]$")
+  message(FATAL_ERROR "OPENEXR_HARDENING must be 0, 1 or 2, not \"${OPENEXR_HARDENING}\"")
+endif()
+if(OPENEXR_HARDENING GREATER 0)
+  # The macros of libstdc++, libc++ and the MSVC standard library. Each
+  # library ignores the macros of the others. Only libc++ has levels. Its
+  # debug mode is not used, because it checks the whole tree of a std::map
+  # at every insertion.
+  if(OPENEXR_HARDENING EQUAL 1)
+    set(_libcpp_mode FAST)
+  else()
+    set(_libcpp_mode EXTENSIVE)
+  endif()
+  add_compile_definitions(
+    $<$<COMPILE_LANGUAGE:CXX>:_GLIBCXX_ASSERTIONS>
+    $<$<COMPILE_LANGUAGE:CXX>:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_${_libcpp_mode}>
+    $<$<COMPILE_LANGUAGE:CXX>:_MSVC_STL_HARDENING=1>)
+  unset(_libcpp_mode)
+endif()
+
 ########################
 ## Build related options
 
