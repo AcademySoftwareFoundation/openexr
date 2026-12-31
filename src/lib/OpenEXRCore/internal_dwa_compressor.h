@@ -838,6 +838,22 @@ DwaCompressor_uncompress (
         return EXR_ERR_CORRUPT_CHUNK;
     }
 
+    /*
+     * totalAcUncompressedCount / totalDcUncompressedCount are read from the
+     * file as 64-bit values but are multiplied by sizeof (uint16_t) and used
+     * as a size_t (buffer size / allocation size) below. On platforms where
+     * size_t is 32 bits, that multiplication can silently truncate for a
+     * maliciously large count, causing a too-small buffer to be allocated
+     * while the untruncated 64-bit count is still used downstream to read
+     * entries from it (see GHSA-65cm-hfm7-pgvv). Reject counts that would
+     * overflow when narrowed to size_t.
+     */
+    if (totalAcUncompressedCount > (SIZE_MAX / sizeof (uint16_t)) ||
+        totalDcUncompressedCount > (SIZE_MAX / sizeof (uint16_t)))
+    {
+        return EXR_ERR_CORRUPT_CHUNK;
+    }
+
     if (version < 2)
     {
         me->_channelRules = sLegacyChannelRules;

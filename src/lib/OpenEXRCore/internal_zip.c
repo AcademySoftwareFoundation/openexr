@@ -248,6 +248,14 @@ interleave (uint8_t* out, const uint8_t* const source, const uint64_t outSize)
 void
 internal_zip_reconstruct_bytes (uint8_t* out, uint8_t* source, const uint64_t count)
 {
+    /*
+     * The SSE4.1 and NEON implementations of reconstruct() unconditionally
+     * touch buf[0], even when count == 0, in which case source may be NULL
+     * (callers may skip allocating a zero-size scratch buffer). Guard
+     * against that here rather than in each SIMD variant.
+     */
+    if (count == 0) return;
+
     reconstruct (source, count);
     interleave (out, source, count);
 }
