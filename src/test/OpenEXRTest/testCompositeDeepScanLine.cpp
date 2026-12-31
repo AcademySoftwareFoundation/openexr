@@ -638,6 +638,69 @@ test_parts (
     remove (fn.c_str ());
 }
 
+//
+// readPixels() is documented to read [min (start, end), max (start, end)],
+// so a reversed range must give the same image as the forward one.
+//
+template <class T>
+void
+test_reversed_range (
+    int pattern_number, int number_of_parts, const std::string& tempDir)
+{
+    std::string fn = tempDir + "imf_test_composite_deep_scanline_reversed.exr";
+
+    data<T> main;
+    make_pattern (main, pattern_number);
+    write_file (fn.c_str (), main, number_of_parts);
+
+    {
+        vector<T>                      data;
+        CompositeDeepScanLine          comp;
+        FrameBuffer                    testbuf;
+        MultiPartInputFile             input (fn.c_str ());
+        vector<DeepScanLineInputPart*> parts (number_of_parts);
+
+        for (int i = 0; i < number_of_parts; i++)
+        {
+            parts[i] = new DeepScanLineInputPart (input, i);
+            comp.addSource (parts[i]);
+        }
+
+        main.setUpFrameBuffer (data, testbuf, comp.dataWindow (), false);
+        comp.setFrameBuffer (testbuf);
+
+        comp.readPixels (comp.dataWindow ().max.y, comp.dataWindow ().min.y);
+        main.checkValues (data, comp.dataWindow (), false);
+
+        //
+        // a two line range given in reverse covers both of its lines
+        //
+        comp.readPixels (
+            comp.dataWindow ().min.y + 1, comp.dataWindow ().min.y);
+
+        for (int i = 0; i < number_of_parts; i++)
+        {
+            delete parts[i];
+        }
+    }
+
+    if (number_of_parts == 1)
+    {
+        // deep scanline parts go through CompositeDeepScanLine here too
+        InputFile    file (fn.c_str ());
+        vector<T>    data;
+        FrameBuffer  testbuf;
+        const Box2i& dataWindow = file.header ().dataWindow ();
+        main.setUpFrameBuffer (data, testbuf, dataWindow, false);
+        file.setFrameBuffer (testbuf);
+
+        file.readPixels (dataWindow.max.y, dataWindow.min.y);
+        main.checkValues (data, dataWindow, false);
+    }
+
+    remove (fn.c_str ());
+}
+
 } // namespace
 
 void
@@ -685,6 +748,12 @@ testCompositeDeepScanLine (const std::string& tempDir)
         test_parts<float> (1, 4, false, false, tempDir);
         test_parts<half> (1, 4, true, false, tempDir);
         test_parts<half> (1, 4, false, true, tempDir);
+
+        cout << "Testing deep compositing with a reversed scanline range:\n"
+             << endl;
+
+        test_reversed_range<float> (0, 1, tempDir);
+        test_reversed_range<half> (1, 3, tempDir);
 
         if (passes == 2 && pass == 0)
         {
