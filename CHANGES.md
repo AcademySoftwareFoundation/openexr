@@ -3,6 +3,7 @@
 
 # OpenEXR Release Notes
 
+* [Version 3.5.6](#version-356-january-2-2027) January 2, 2027
 * [Version 3.5.5](#version-355-november-22-2026) November 22, 2026
 * [Version 3.5.4](#version-354-november-11-2026) November 11, 2026
 * [Version 3.5.3](#version-353-october-30-2026) October 30, 2026
@@ -127,6 +128,275 @@
 * [Version 1.0.2](#version-102)
 * [Version 1.0.1](#version-101)
 * [Version 1.0](#version-10)
+
+## Version 3.5.6 (January 2, 2027)
+
+Patch release of OpenEXR v3.5 that fixes several bugs and security
+vulnerabilities, most involving corrupt or malformed input files or
+unusual API usage that could trigger out-of-bounds memory access:
+
+* Fixed heap out-of-bounds writes in OpenEXRCore when reading
+  y-subsampled channels from chunks that don't start on a multiple of
+  the y sampling rate, and when reading deep scanlines with a nonzero
+  `user_line_begin_skip`
+  ([2964](https://github.com/AcademySoftwareFoundation/openexr/pull/2964),
+  [2956](https://github.com/AcademySoftwareFoundation/openexr/pull/2956))
+* Fixed heap overflows in `ScanLineInputFile::readPixels()` and in the
+  deep writers' `fillChannelWithZeroes()`
+  ([2878](https://github.com/AcademySoftwareFoundation/openexr/pull/2878),
+  [2906](https://github.com/AcademySoftwareFoundation/openexr/pull/2906))
+* The HTJ2K decoder no longer caches a partially parsed channel map
+  after a corrupt chunk
+  ([2875](https://github.com/AcademySoftwareFoundation/openexr/pull/2875))
+* Header parsing no longer takes quadratic time on files with many
+  attributes or channels in descending name order
+  ([2899](https://github.com/AcademySoftwareFoundation/openexr/pull/2899))
+* Hardened deep file handling: the reconstructed deep leader's sample
+  table size is now bounded by the file size, the deep sample count
+  table is no longer compressed from uninitialized memory, and the deep
+  scanline chunk header is now written in the correct byte order on
+  big-endian hosts
+  ([2961](https://github.com/AcademySoftwareFoundation/openexr/pull/2961),
+  [2965](https://github.com/AcademySoftwareFoundation/openexr/pull/2965),
+  [2927](https://github.com/AcademySoftwareFoundation/openexr/pull/2927))
+* Additional input validation and error handling: negative sizes in
+  `scratch_seq_skip`; the Huffman table unpack result; invalid tile
+  level sizes; failed libdeflate allocation; `bytes` attribute type
+  hint lengths: and `IDManifest` component counts
+  ([2945](https://github.com/AcademySoftwareFoundation/openexr/pull/2945),
+  [2932](https://github.com/AcademySoftwareFoundation/openexr/pull/2932),
+  [2929](https://github.com/AcademySoftwareFoundation/openexr/pull/2929),
+  [2887](https://github.com/AcademySoftwareFoundation/openexr/pull/2887),
+  [2944](https://github.com/AcademySoftwareFoundation/openexr/pull/2944),
+  [2947](https://github.com/AcademySoftwareFoundation/openexr/pull/2947))
+* Fixed `yTileCoords` slices in legacy `InputFile` tiled reads, line
+  skipping in uncompressed direct reads, and tile counting in
+  `DeepTiledInputFile`
+  ([2879](https://github.com/AcademySoftwareFoundation/openexr/pull/2879),
+  [2883](https://github.com/AcademySoftwareFoundation/openexr/pull/2883),
+  [2946](https://github.com/AcademySoftwareFoundation/openexr/pull/2946))
+* Fixed a heap-buffer-overflow write in the B44/B44A encoder when
+  compressing narrow, tall tiles, and a NULL-pointer dereference and
+  integer-truncation heap over-read in DWA decompression
+  ([2975](https://github.com/AcademySoftwareFoundation/openexr/pull/2975),
+  [2973](https://github.com/AcademySoftwareFoundation/openexr/pull/2973))
+* Fixed heap over-reads in `hufUncompress()`
+  ([2972](https://github.com/AcademySoftwareFoundation/openexr/pull/2972))
+* `DeepCompositing::sort()` no longer invokes undefined behavior when
+  comparing NaN depth values
+  ([2974](https://github.com/AcademySoftwareFoundation/openexr/pull/2974))
+* `exr_attr_set_user()` and `exr_attr_set_channels()` now check an
+  existing attribute's type before overwriting it
+  ([2976](https://github.com/AcademySoftwareFoundation/openexr/pull/2976))
+
+Python module:
+
+* Linux wheels no longer embed the build's temporary directory in their
+  RUNPATH, which allowed a local user to plant libraries in `/tmp`
+  ([2970](https://github.com/AcademySoftwareFoundation/openexr/pull/2970))
+* Noncontiguous numpy arrays can now be written
+  ([2874](https://github.com/AcademySoftwareFoundation/openexr/pull/2874),
+  [2859](https://github.com/AcademySoftwareFoundation/openexr/pull/2859))
+* The GIL is now released while opening files
+  ([2911](https://github.com/AcademySoftwareFoundation/openexr/pull/2911))
+* The `deepImageState` attribute is now supported
+  ([2941](https://github.com/AcademySoftwareFoundation/openexr/pull/2941))
+* The `_d` debug postfix is no longer added to the module name
+  ([2942](https://github.com/AcademySoftwareFoundation/openexr/pull/2942))
+* Fixed partial `writePixels()` with y-subsampled channels in the
+  legacy API, and float precision of legacy `Box2f` and
+  `Chromaticities` attributes
+  ([2958](https://github.com/AcademySoftwareFoundation/openexr/pull/2958),
+  [2957](https://github.com/AcademySoftwareFoundation/openexr/pull/2957))
+
+Also:
+
+* Bazel build improvements, including additional tools and package
+  metadata
+  ([2935](https://github.com/AcademySoftwareFoundation/openexr/pull/2935),
+  [2921](https://github.com/AcademySoftwareFoundation/openexr/pull/2921),
+  [2902](https://github.com/AcademySoftwareFoundation/openexr/pull/2902))
+* CI now includes a Windows ARM64 job, reproducible build validation,
+  SLSA provenance for release artifacts, and code coverage reporting
+  ([2918](https://github.com/AcademySoftwareFoundation/openexr/pull/2918),
+  [2907](https://github.com/AcademySoftwareFoundation/openexr/pull/2907),
+  [2916](https://github.com/AcademySoftwareFoundation/openexr/pull/2916),
+  [2897](https://github.com/AcademySoftwareFoundation/openexr/pull/2897))
+
+This release addresses the following security vulnerabilities:
+
+* ***CVE Pending*** ([GHSA-5P6G-VW4P-4GFH](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-5p6g-vw4p-4gfh)) OpenEXRCore B44/B44A encoder heap-buffer-overflow WRITE in `compress_b44_impl()`
+* ***CVE Pending*** ([GHSA-65CM-HFM7-PGVV](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-65cm-hfm7-pgvv)) NULL pointer dereference in `DwaCompressor_uncompress()` / `internal_zip_reconstruct_bytes()` and 32-bit truncation heap over-read
+* ***CVE Pending*** ([GHSA-HQRW-42W6-JRHP](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-HQRW-42W6-JRHP)) OpenEXRCore `generic_unpack` heap out-of-bounds write with ySampling > 1
+* ***CVE Pending*** ([GHSA-6XQC-V34J-C9JF](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-6XQC-V34J-C9JF)) Heap buffer overflow write in OpenEXRCore `generic_unpack_deep` when `user_line_begin_skip` is non-zero
+* ***CVE Pending*** ([GHSA-FJ6H-QXM6-439C](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-FJ6H-QXM6-439C)) HTJ2K decoder reuses a partially parsed cached channel map after a corrupt chunk
+* ***CVE Pending*** ([GHSA-9QQW-HJ9V-8MJF](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-9QQW-HJ9V-8MJF)) Descending attribute and channel names trigger worst-case insertion sort in the OpenEXRCore header parser
+* ***CVE Pending*** ([GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)) Python wheels for Linux load libraries from a directory in /tmp that any local user can create
+
+[!WARNING]
+Python users on Linux should upgrade to 3.5.6. The Linux
+wheels on PyPI for 3.5 releases prior to 3.5.6 contain an insecure
+library search path that could allow a local user on a shared system
+to execute code as another user. See
+[GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)
+for details.
+
+    pip install --upgrade 'openexr>=3.5'
+
+### Merged Pull Requests
+
+* [2976](https://github.com/AcademySoftwareFoundation/openexr/pull/2976)
+  Check attribute types in `exr_attr_set_user` and `exr_attr_set_channels` (by @cary-ilm/Cary Phillips)
+* [2975](https://github.com/AcademySoftwareFoundation/openexr/pull/2975)
+  Fix heap-buffer-overflow write in B44/B44A encoder for narrow tall tiles (by @cary-ilm/Cary Phillips)
+* [2974](https://github.com/AcademySoftwareFoundation/openexr/pull/2974)
+  Properly handle NaN in `DeepCompositing::sort` (by @cary-ilm/Cary Phillips)
+* [2973](https://github.com/AcademySoftwareFoundation/openexr/pull/2973)
+  Fix NULL-pointer dereference and integer truncation in DWA decompression (by @cary-ilm/Cary Phillips)
+* [2972](https://github.com/AcademySoftwareFoundation/openexr/pull/2972)
+  Fix heap over-reads in `hufUncompress` (by @cary-ilm/Cary Phillips)
+* [2971](https://github.com/AcademySoftwareFoundation/openexr/pull/2971)
+  Make the `testWriteDeep` pack routine endian-safe (by @cary-ilm/Cary Phillips)
+* [2970](https://github.com/AcademySoftwareFoundation/openexr/pull/2970)
+  Don't embed the build's temporary install dir in wheel rpaths (by @cary-ilm/Cary Phillips)
+* [2965](https://github.com/AcademySoftwareFoundation/openexr/pull/2965)
+  Core: compress the deep sample count table instead of uninitialized memory (by @17krishna8/VAMSI KRISHNA)
+* [2964](https://github.com/AcademySoftwareFoundation/openexr/pull/2964)
+  Fix interaction with `y_sampling` and lines per chunk not being multiples (by @kdt3rd/Kimball Thurston)
+* [2961](https://github.com/AcademySoftwareFoundation/openexr/pull/2961)
+  Core: bound the reconstructed deep leader's sample table size by the file size (by @17krishna8/VAMSI KRISHNA)
+* [2958](https://github.com/AcademySoftwareFoundation/openexr/pull/2958)
+  fix partial `writePixels()` buffer size for y-subsampled channels (by @Dilshad-Tanvi)
+* [2957](https://github.com/AcademySoftwareFoundation/openexr/pull/2957)
+  python: preserve floats in legacy Box2f and Chromaticities attributes (by @kvnloo/Kevin Rajan)
+* [2956](https://github.com/AcademySoftwareFoundation/openexr/pull/2956)
+  OpenEXRCore: honor `user_line_begin_skip` in `generic_unpack_deep` (by @cary-ilm/Cary Phillips)
+* [2953](https://github.com/AcademySoftwareFoundation/openexr/pull/2953)
+  Fix deep.cpp test build errors (by @cary-ilm/Cary Phillips)
+* [2952](https://github.com/AcademySoftwareFoundation/openexr/pull/2952)
+  Make the testHUF corrupt-table tests endian-safe (by @cary-ilm/Cary Phillips)
+* [2948](https://github.com/AcademySoftwareFoundation/openexr/pull/2948)
+  rename openexr-committers to openexr-maintainers (by @cary-ilm/Cary Phillips)
+* [2947](https://github.com/AcademySoftwareFoundation/openexr/pull/2947)
+  Check entry component counts in IDManifest::serialize() (by @Dilshad-Tanvi)
+* [2946](https://github.com/AcademySoftwareFoundation/openexr/pull/2946)
+  DeepTiledInputFile: count tiles with `size_t` like TiledInputFile (by @mr-hrydarie/Hrydarie)
+* [2945](https://github.com/AcademySoftwareFoundation/openexr/pull/2945)
+  core: reject negative sizes in `scratch_seq_skip` (by @mr-hrydarie/Hrydarie)
+* [2944](https://github.com/AcademySoftwareFoundation/openexr/pull/2944)
+  bound bytes attribute type hint length before narrowing to int (by @Dilshad-Tanvi)
+* [2943](https://github.com/AcademySoftwareFoundation/openexr/pull/2943)
+  Add python to the codecov coverage analysis (by @cary-ilm/Cary Phillips)
+* [2942](https://github.com/AcademySoftwareFoundation/openexr/pull/2942)
+  Don't add the debug postfix to the Python module (by @mshooter-ilm/Moira Shooter)
+* [2941](https://github.com/AcademySoftwareFoundation/openexr/pull/2941)
+  Support the deepImageState attribute in the Python bindings (by @quatrecentdouze/tlmreact)
+* [2935](https://github.com/AcademySoftwareFoundation/openexr/pull/2935)
+  Bazel build: Improve variable substitution (by @Vertexwahn/Vertexwahn)
+* [2932](https://github.com/AcademySoftwareFoundation/openexr/pull/2932)
+  Core: check the hufUnpackEncTable() result in `internal_huf_decompress()` (by @17krishna8/VAMSI KRISHNA)
+* [2929](https://github.com/AcademySoftwareFoundation/openexr/pull/2929)
+  Core: free the tile level counts allocation on invalid level size (by @17krishna8/VAMSI KRISHNA)
+* [2927](https://github.com/AcademySoftwareFoundation/openexr/pull/2927)
+  Core: convert the deep scanline chunk sample-size header to big-endian on write (by @17krishna8/VAMSI KRISHNA)
+* [2921](https://github.com/AcademySoftwareFoundation/openexr/pull/2921)
+  Bazel support: Add `package_metadata` (by @Vertexwahn/Vertexwahn)
+* [2919](https://github.com/AcademySoftwareFoundation/openexr/pull/2919)
+  Add a catch-all CODEOWNERS rule (by @cary-ilm/Cary Phillips)
+* [2918](https://github.com/AcademySoftwareFoundation/openexr/pull/2918)
+  Add Windows ARM64 CI job (by @cary-ilm/Cary Phillips)
+* [2911](https://github.com/AcademySoftwareFoundation/openexr/pull/2911)
+  Release the Python GIL while opening EXR inputs (by @hutchinson/dan)
+* [2907](https://github.com/AcademySoftwareFoundation/openexr/pull/2907)
+  Add reproducible build validation using reprotest (by @cary-ilm/Cary Phillips)
+* [2906](https://github.com/AcademySoftwareFoundation/openexr/pull/2906)
+  Fix heap overflows in fillChannelWithZeroes() from the deep writers (by @Dilshad-Tanvi)
+* [2903](https://github.com/AcademySoftwareFoundation/openexr/pull/2903)
+  Avoid memcpy from NULL entries when adding the first attribute (by @cary-ilm/Cary Phillips)
+* [2902](https://github.com/AcademySoftwareFoundation/openexr/pull/2902)
+  Bazel build: Add missing tools exrinfo, exrmaketiled, exrmetrics, exr… (by @Vertexwahn/Vertexwahn)
+* [2900](https://github.com/AcademySoftwareFoundation/openexr/pull/2900)
+  Update .bazelversion (by @Vertexwahn/Vertexwahn)
+* [2899](https://github.com/AcademySoftwareFoundation/openexr/pull/2899)
+  Binary search for channels and attributes (by @kdt3rd/Kimball Thurston)
+* [2898](https://github.com/AcademySoftwareFoundation/openexr/pull/2898)
+  Make the Coverage workflow and its Codecov upload more robust (by @cary-ilm/Cary Phillips)
+* [2897](https://github.com/AcademySoftwareFoundation/openexr/pull/2897)
+  Add gcovr-based code coverage: a cmake target and a Codecov CI report (by @cary-ilm/Cary Phillips)
+* [2887](https://github.com/AcademySoftwareFoundation/openexr/pull/2887)
+  Check for failed libdeflate decompressor allocation in ZIP decode (by @cary-ilm/Cary Phillips)
+* [2883](https://github.com/AcademySoftwareFoundation/openexr/pull/2883)
+  Honor `user_line_begin_skip`/`end_ignore` in `read_uncompressed_direct()` (by @Dilshad-Tanvi)
+* [2879](https://github.com/AcademySoftwareFoundation/openexr/pull/2879)
+  Fill yTileCoords slices tile-relative in InputFile tiled reads (by @Dilshad-Tanvi)
+* [2878](https://github.com/AcademySoftwareFoundation/openexr/pull/2878)
+  Fix heap overflows in ScanLineInputFile::readPixels(frameBuffer, ...) (by @Dilshad-Tanvi)
+* [2877](https://github.com/AcademySoftwareFoundation/openexr/pull/2877)
+  ci: modernize SonarCloud/Valgrind settings (by @cary-ilm/Cary Phillips)
+* [2875](https://github.com/AcademySoftwareFoundation/openexr/pull/2875)
+  Don't cache a partially parsed HTJ2K channel map (by @Dilshad-Tanvi)
+* [2874](https://github.com/AcademySoftwareFoundation/openexr/pull/2874)
+  Using strides during writing to support noncontiguous channel arrays (by @jbaronlis)
+* [2859](https://github.com/AcademySoftwareFoundation/openexr/pull/2859)
+  Copy non-contiguous numpy arrays before writing in the Python bindings (by @Dilshad-Tanvi)
+* [2841](https://github.com/AcademySoftwareFoundation/openexr/pull/2841)
+  ci: fix and modernize the SonarCloud coverage analysis (by @cary-ilm/Cary Phillips)
+* [2693](https://github.com/AcademySoftwareFoundation/openexr/pull/2693)
+  oss-fuzz: stop vendoring OpenJPH master; build PR source, not main repo (by @cary-ilm/Cary Phillips)
+
+### Merged Documentation Pull Requests
+
+* [2960](https://github.com/AcademySoftwareFoundation/openexr/pull/2960)
+  Update 404 abipkgdiff link in CONTRIBUTING.md (by @zealous1/Zeal Caiden)
+* [2939](https://github.com/AcademySoftwareFoundation/openexr/pull/2939)
+  website: Fix malformed lists in file format tables (by @cary-ilm/Cary Phillips)
+* [2933](https://github.com/AcademySoftwareFoundation/openexr/pull/2933)
+  docs: fix part number type and add compression values 12-13 in file layout (by @kvnloo/Kevin Rajan)
+* [2923](https://github.com/AcademySoftwareFoundation/openexr/pull/2923)
+  Update website build instructions with pydata theme (by @cary-ilm/Cary Phillips)
+* [2922](https://github.com/AcademySoftwareFoundation/openexr/pull/2922)
+  Bazel support: Document Bazel usage (by @Vertexwahn/Vertexwahn)
+* [2912](https://github.com/AcademySoftwareFoundation/openexr/pull/2912)
+  docs: add openSUSE install and website build instructions (by @Avinesh/Avinesh Kumar)
+* [2896](https://github.com/AcademySoftwareFoundation/openexr/pull/2896)
+  Add CVE-2026-133466 to 3.5.3 and 3.4.19 notes (by @cary-ilm/Cary Phillips)
+* [2891](https://github.com/AcademySoftwareFoundation/openexr/pull/2891)
+  Document secure design principles and assurance case in SECURITY.md (by @cary-ilm/Cary Phillips)
+
+### Merged Workflow Pull Requests
+
+* [2955](https://github.com/AcademySoftwareFoundation/openexr/pull/2955)
+  Skip testDWATable in the coverage run (by @cary-ilm/Cary Phillips)
+* [2949](https://github.com/AcademySoftwareFoundation/openexr/pull/2949)
+  move codecov.yml to .github (by @cary-ilm/Cary Phillips)
+* [2920](https://github.com/AcademySoftwareFoundation/openexr/pull/2920)
+  Run premerge CI on `merge_group` events (by @cary-ilm/Cary Phillips)
+* [2917](https://github.com/AcademySoftwareFoundation/openexr/pull/2917)
+  CI: prefer pre-installed dependencies in /usr/local on all macOS builds (by @cary-ilm/Cary Phillips)
+* [2916](https://github.com/AcademySoftwareFoundation/openexr/pull/2916)
+  Generate SLSA provenance for release artifacts (by @cary-ilm/Cary Phillips)
+* [2915](https://github.com/AcademySoftwareFoundation/openexr/pull/2915)
+  Scorecard: pass a token that can read branch protection (by @cary-ilm/Cary Phillips)
+* [2908](https://github.com/AcademySoftwareFoundation/openexr/pull/2908)
+  Bump the python-module-deps group with 5 updates (by @app/dependabot)
+* [2901](https://github.com/AcademySoftwareFoundation/openexr/pull/2901)
+  Bazel: Improve caching (by @Vertexwahn/Vertexwahn)
+* [2895](https://github.com/AcademySoftwareFoundation/openexr/pull/2895)
+  Don't run push CI for dependabot branches (by @cary-ilm/Cary Phillips)
+* [2893](https://github.com/AcademySoftwareFoundation/openexr/pull/2893)
+  Bump msys2/setup-msys2 from 2.33.0 to 2.34.0 in the actions-deps group (by @app/dependabot)
+* [2892](https://github.com/AcademySoftwareFoundation/openexr/pull/2892)
+  Bump the codeql group with 3 updates (by @app/dependabot)
+* [2889](https://github.com/AcademySoftwareFoundation/openexr/pull/2889)
+  Bump the actions-deps group with 2 updates (by @app/dependabot)
+* [2888](https://github.com/AcademySoftwareFoundation/openexr/pull/2888)
+  Bump soupsieve from 4.1 to 4.1.2 in the python-module-deps group (by @app/dependabot)
+* [2882](https://github.com/AcademySoftwareFoundation/openexr/pull/2882)
+  Bump the bazel-deps group with 2 updates (by @app/dependabot)
+* [2881](https://github.com/AcademySoftwareFoundation/openexr/pull/2881)
+  ci: run oss-fuzz only on main (by @cary-ilm/Cary Phillips)
+* [2869](https://github.com/AcademySoftwareFoundation/openexr/pull/2869)
+  Add GitHub Actions workflow dependency lockfile (by @cary-ilm/Cary Phillips)
 
 ## Version 3.5.5 (November 22, 2026)
 
