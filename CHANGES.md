@@ -927,9 +927,11 @@ This release addresses the following security vulnerabilities:
 
 ## Version 3.4.20 (January 1, 2027)
 
-Patch release of OpenEXR v3.4 that addresses a security vulnerability
-for the python module:
+Patch release of OpenEXR v3.4 that addresses the following security
+vulnerabilities:
 
+* ***CVE Pending*** ([GHSA-5P6G-VW4P-4GFH](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-5p6g-vw4p-4gfh)) OpenEXRCore B44/B44A encoder heap-buffer-overflow WRITE in compress_b44_impl()
+* ***CVE Pending*** ([GHSA-65CM-HFM7-PGVV](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-65cm-hfm7-pgvv)) NULL pointer dereference in DwaCompressor_uncompress() / internal_zip_reconstruct_bytes() and 32-bit truncation heap over-read
 * ***CVE Pending*** ([GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)) Python wheels for Linux load libraries from a directory in /tmp that any local user can create
 
 [!WARNING]
@@ -941,8 +943,6 @@ to execute code as another user. See
 for details.
 
     pip install --upgrade 'openexr>=3.4.20,<3.5'
-
-The macOS and Windows wheels and the C/C++ libraries are not affected.
 
 ### Merged Pull Requests
 
