@@ -57,6 +57,19 @@ option(OPENEXR_USE_DEFAULT_VISIBILITY "Makes the compile use default visibility 
 # object (if you enable this) that contains member to avoid double allocations
 option(OPENEXR_ENABLE_LARGE_STACK "Enables code to take advantage of large stack support"     OFF)
 
+# Check accesses to std::vector, std::string and other containers of the
+# C++ standard library at run time. An access outside of a container
+# then stops the program, instead of reading or writing other memory.
+option(OPENEXR_BOUNDS_CHECKS "Check accesses to C++ standard library containers at run time" ON)
+if(OPENEXR_BOUNDS_CHECKS)
+  # The macros of libstdc++, libc++ and the MSVC standard library. Each
+  # library ignores the macros of the others.
+  add_compile_definitions(
+    $<$<COMPILE_LANGUAGE:CXX>:_GLIBCXX_ASSERTIONS>
+    $<$<COMPILE_LANGUAGE:CXX>:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST>
+    $<$<COMPILE_LANGUAGE:CXX>:_MSVC_STL_HARDENING=1>)
+endif()
+
 ########################
 ## Build related options
 

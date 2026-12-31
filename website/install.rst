@@ -731,6 +731,16 @@ Component Options
   immediately, and the OpenEXR library may not be thread-safe, so it
   should only be used by a single thread.
 
+* ``OPENEXR_BOUNDS_CHECKS``
+
+  Check accesses to ``std::vector``, ``std::string`` and other
+  containers of the C++ standard library at run time, in the
+  libraries, the binary programs and the python module. An access
+  outside of a container stops the program, instead of reading or
+  writing other memory. This uses the checks that libstdc++, libc++
+  and the MSVC standard library provide. It has no effect on the API
+  or the ABI. Default is ``ON``.
+
 * ``OPENEXR_INSTALL_TOOLS``
 
   Install the binary programs (exrheader, exrinfo,
