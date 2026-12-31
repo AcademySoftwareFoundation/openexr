@@ -220,6 +220,16 @@ This release addresses the following security vulnerabilities:
 * ***CVE Pending*** ([GHSA-9QQW-HJ9V-8MJF](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-9QQW-HJ9V-8MJF)) Descending attribute and channel names trigger worst-case insertion sort in the OpenEXRCore header parser
 * ***CVE Pending*** ([GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)) Python wheels for Linux load libraries from a directory in /tmp that any local user can create
 
+[!WARNING]
+Python users on Linux should upgrade to 3.5.6. The Linux
+wheels on PyPI for 3.5 releases prior to 3.5.6 contain an insecure
+library search path that could allow a local user on a shared system
+to execute code as another user. See
+[GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)
+for details.
+
+    pip install --upgrade 'openexr>=3.5'
+
 ### Merged Pull Requests
 
 * [2976](https://github.com/AcademySoftwareFoundation/openexr/pull/2976)
