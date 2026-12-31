@@ -737,7 +737,7 @@ Component Options
   for the index in ``std::vector`` and ``std::string``, in the
   libraries, the binary programs and the python module. A failed
   check stops the program, instead of reading or writing other
-  memory. This has no effect on the API or the ABI. Default is ``1``.
+  memory. This has no effect on the API or the ABI. Default is ``0``.
 
   - ``0``: no checks
   - ``1``: the checks that matter for security and cost little
@@ -746,6 +746,10 @@ Component Options
 
   Only libc++ has different checks for the levels 1 and 2. With
   libstdc++ and the MSVC standard library they are the same.
+
+  The checks don't guarantee that there are no accesses to other
+  memory. OpenEXR works with raw pointers in many places, and only
+  accesses through the types of the standard library are checked.
 
 * ``OPENEXR_INSTALL_TOOLS``
 

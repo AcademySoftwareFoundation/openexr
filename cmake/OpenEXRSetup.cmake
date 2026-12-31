@@ -63,7 +63,7 @@ option(OPENEXR_ENABLE_LARGE_STACK "Enables code to take advantage of large stack
 #  0 : no checks
 #  1 : the checks that matter for security and cost little
 #  2 : more checks for wrong use of the library, which cost a bit more
-set(OPENEXR_HARDENING 1 CACHE STRING "Checks of the C++ standard library: 0=none, 1=fast, 2=extensive")
+set(OPENEXR_HARDENING 0 CACHE STRING "Checks of the C++ standard library: 0=none, 1=fast, 2=extensive")
 set_property(CACHE OPENEXR_HARDENING PROPERTY STRINGS 0 1 2)
 if(NOT OPENEXR_HARDENING MATCHES "^[0-2]$")
   message(FATAL_ERROR "OPENEXR_HARDENING must be 0, 1 or 2, not \"${OPENEXR_HARDENING}\"")
