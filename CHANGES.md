@@ -212,6 +212,8 @@ Also:
 
 This release addresses the following security vulnerabilities:
 
+* ***CVE Pending*** ([GHSA-5P6G-VW4P-4GFH](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-5p6g-vw4p-4gfh)) OpenEXRCore B44/B44A encoder heap-buffer-overflow WRITE in compress_b44_impl()
+* ***CVE Pending*** ([GHSA-65CM-HFM7-PGVV](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-65cm-hfm7-pgvv)) NULL pointer dereference in DwaCompressor_uncompress() / internal_zip_reconstruct_bytes() and 32-bit truncation heap over-read
 * ***CVE Pending*** ([GHSA-HQRW-42W6-JRHP](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-HQRW-42W6-JRHP)) OpenEXRCore `generic_unpack` heap out-of-bounds write with ySampling > 1
 * ***CVE Pending*** ([GHSA-6XQC-V34J-C9JF](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-6XQC-V34J-C9JF)) Heap buffer overflow write in OpenEXRCore `generic_unpack_deep` when `user_line_begin_skip` is non-zero
 * ***CVE Pending*** ([GHSA-FJ6H-QXM6-439C](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-FJ6H-QXM6-439C)) HTJ2K decoder reuses a partially parsed cached channel map after a corrupt chunk
