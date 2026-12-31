@@ -5,5 +5,6 @@
 #define OPENEXR_CORE_TEST_BUFFER_H
 
 void testBufferCompression (const std::string& tempdir);
+void testRleBufferCompression (const std::string& tempdir);
 
 #endif // OPENEXR_CORE_TEST_BUFFER_H

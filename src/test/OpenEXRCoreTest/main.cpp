@@ -162,6 +162,7 @@ main (int argc, char* argv[])
     TEST (testHalf, "core");
     TEST (testXDR, "core");
     TEST (testBufferCompression, "core");
+    TEST (testRleBufferCompression, "core");
     TEST (testTempContext, "core");
     TEST (testInitializerCompat, "core");
 

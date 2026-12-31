@@ -35,6 +35,8 @@ internal_rle_compress (
 
         if (curcount >= (MIN_RUN_LENGTH - 1))
         {
+            if (outb + 2 > outbytes) break;
+
             cbuf[outb++] = (int8_t) curcount;
             cbuf[outb++] = *runs;
 
@@ -52,6 +54,8 @@ internal_rle_compress (
                 ++curcount;
                 ++rune;
             }
+            if (outb + 1 + (uint64_t) curcount > outbytes) break;
+
             cbuf[outb++] = (int8_t) (-((int) curcount));
             while (runs < rune)
                 cbuf[outb++] = *runs++;

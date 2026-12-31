@@ -76,6 +76,7 @@ define_openexrcore_tests(
  testHalf
  testXDR
  testBufferCompression
+ testRleBufferCompression
  testTempContext
  testInitializerCompat
 
