@@ -29,7 +29,7 @@
 * [Version 3.4.2](#version-342-october-15-2025) October 15, 2025
 * [Version 3.4.1](#version-341-october-8-2025) October 8, 2025
 * [Version 3.4.0](#version-340-september-5-2025) September 5, 2025
-* [Version 3.3.18](#version-3318-january-11-2026) January 1, 2027
+* [Version 3.3.18](#version-3318-january-2-2027) January 2, 2027
 * [Version 3.3.17](#version-3317-november-22-2026) November 22, 2026
 * [Version 3.3.16](#version-3316-november-7-2026) November 7, 2026
 * [Version 3.3.15](#version-3315-october-30-2026) October 30, 2026
@@ -2363,7 +2363,7 @@ JPEG-2000 (HTJ2K)** encoding:
 * [1852](https://github.com/AcademySoftwareFoundation/openexr/pull/1852)
   Add an option to use TBB as the global provider
 
-## Version 3.3.18 (January 1, 2027)
+## Version 3.3.18 (January 2, 2027)
 
 Patch release of OpenEXR v3.3 that addresses the following security
 vulnerabilities:
