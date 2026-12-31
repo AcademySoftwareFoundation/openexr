@@ -2386,6 +2386,10 @@ The macOS and Windows wheels and the C/C++ libraries are not affected.
 
 ### Merged Pull Requests
 
+* [2975](https://github.com/AcademySoftwareFoundation/openexr/pull/2975)
+  Fix heap-buffer-overflow write in B44/B44A encoder for narrow tall tiles (by @cary-ilm/Cary Phillips)
+* [2973](https://github.com/AcademySoftwareFoundation/openexr/pull/2973)
+  Fix NULL-pointer dereference and integer truncation in DWA decompression (by @cary-ilm/Cary Phillips)
 * [2970](https://github.com/AcademySoftwareFoundation/openexr/pull/2970)
   Don't embed the build's temporary install dir in wheel rpaths (by @cary-ilm/Cary Phillips)
 
