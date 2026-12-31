@@ -164,8 +164,8 @@ pipeline. If you will be reading an entire image at once, it is
 recommended to initialize the decoding pipeline once Regardless of
 using the raw chunk API, or the richer decoding pipeline, both paths
 start with a call to query information about the chunk to read, using
-either ``exr_read_scanline_block_info()`` or
-``exr_ead_tile_block_info()``. This fills in and initializes a
+either ``exr_read_scanline_chunk_info()`` or
+``exr_read_tile_chunk_info()``. This fills in and initializes a
 structure with information for that chunk, including how many bits
 would result from unpacking that chunk, and it’s raw position on disk.
 
