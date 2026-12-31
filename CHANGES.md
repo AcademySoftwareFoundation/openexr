@@ -175,6 +175,19 @@ trigger out-of-bounds memory access:
   ([2879](https://github.com/AcademySoftwareFoundation/openexr/pull/2879),
   [2883](https://github.com/AcademySoftwareFoundation/openexr/pull/2883),
   [2946](https://github.com/AcademySoftwareFoundation/openexr/pull/2946))
+* Fixed a heap-buffer-overflow write in the B44/B44A encoder when
+  compressing narrow, tall tiles, and a NULL-pointer dereference and
+  integer-truncation heap over-read in DWA decompression
+  ([2975](https://github.com/AcademySoftwareFoundation/openexr/pull/2975),
+  [2973](https://github.com/AcademySoftwareFoundation/openexr/pull/2973))
+* Fixed heap over-reads in `hufUncompress()`
+  ([2972](https://github.com/AcademySoftwareFoundation/openexr/pull/2972))
+* `DeepCompositing::sort()` no longer invokes undefined behavior when
+  comparing NaN depth values
+  ([2974](https://github.com/AcademySoftwareFoundation/openexr/pull/2974))
+* `exr_attr_set_user()` and `exr_attr_set_channels()` now check an
+  existing attribute's type before overwriting it
+  ([2976](https://github.com/AcademySoftwareFoundation/openexr/pull/2976))
 
 Python module:
 
