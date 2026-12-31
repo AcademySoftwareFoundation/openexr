@@ -233,13 +233,13 @@ This release addresses the following security vulnerabilities:
 * ***CVE Pending*** ([GHSA-9QQW-HJ9V-8MJF](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-9QQW-HJ9V-8MJF)) Descending attribute and channel names trigger worst-case insertion sort in the OpenEXRCore header parser
 * ***CVE Pending*** ([GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)) Python wheels for Linux load libraries from a directory in /tmp that any local user can create
 
-[!WARNING]
-Python users on Linux should upgrade to 3.5.6. The Linux
-wheels on PyPI for 3.5 releases prior to 3.5.6 contain an insecure
-library search path that could allow a local user on a shared system
-to execute code as another user. See
-[GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)
-for details.
+> [!WARNING]
+> Python users on Linux should upgrade to 3.5.6. The Linux
+> wheels on PyPI for 3.5 releases prior to 3.5.6 contain an insecure
+> library search path that could allow a local user on a shared system
+> to execute code as another user. See
+> [GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)
+> for details.
 
     pip install --upgrade 'openexr>=3.5'
 
@@ -1204,13 +1204,13 @@ vulnerabilities:
 * ***CVE Pending*** ([GHSA-65CM-HFM7-PGVV](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-65cm-hfm7-pgvv)) NULL pointer dereference in DwaCompressor_uncompress() / internal_zip_reconstruct_bytes() and 32-bit truncation heap over-read
 * ***CVE Pending*** ([GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)) Python wheels for Linux load libraries from a directory in /tmp that any local user can create
 
-[!WARNING]
-Python users on Linux should upgrade to 3.4.20 (or 3.5.6). The Linux
-wheels on PyPI for 3.4 releases prior to 3.4.20 contain an insecure
-library search path that could allow a local user on a shared system
-to execute code as another user. See
-[GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)
-for details.
+> [!WARNING]
+> Python users on Linux should upgrade to 3.4.20 (or 3.5.6). The Linux
+> wheels on PyPI for 3.4 releases prior to 3.4.20 contain an insecure
+> library search path that could allow a local user on a shared system
+> to execute code as another user. See
+> [GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)
+> for details.
 
     pip install --upgrade 'openexr>=3.4.20,<3.5'
 
@@ -2683,13 +2683,13 @@ vulnerabilities:
 * ***CVE Pending*** ([GHSA-65CM-HFM7-PGVV](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-65cm-hfm7-pgvv)) NULL pointer dereference in DwaCompressor_uncompress() / internal_zip_reconstruct_bytes() and 32-bit truncation heap over-read
 * ***CVE Pending*** ([GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)) Python wheels for Linux load libraries from a directory in /tmp that any local user can create
 
-[!WARNING]
-Python users on Linux should upgrade to 3.3.18 (or a later
-release). The Linux wheels on PyPI for releases 3.3.3 through 3.3.17
-contain an insecure library search path that could allow a local user
-on a shared system to execute code as another user. See
-[GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)
-for details.
+> [!WARNING]
+> Python users on Linux should upgrade to 3.3.18 (or a later
+> release). The Linux wheels on PyPI for releases 3.3.3 through 3.3.17
+> contain an insecure library search path that could allow a local user
+> on a shared system to execute code as another user. See
+> [GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)
+> for details.
 
 To upgrade:
 
