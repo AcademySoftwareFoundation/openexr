@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) Contributors to the OpenEXR Project.
 
+#ifdef NDEBUG
+#    undef NDEBUG
+#endif
+
 #include "testIDManifest.h"
 
 #include <assert.h>
@@ -300,6 +304,68 @@ testDoingBadThings ()
 }
 
 //
+// test that reading a damaged manifest throws an exception
+//
+void
+checkDamagedManifest (const vector<char>& data, const string& damage)
+{
+    try
+    {
+        IDManifest mfst (data.data (), data.data () + data.size ());
+    }
+    catch (IEX_NAMESPACE::InputExc&)
+    {
+        return;
+    }
+    cerr << "ERROR: damaged IDManifest not detected: " << damage << endl;
+    assert (false);
+}
+
+void
+testDamagedManifests ()
+{
+    IDManifest mfst;
+    mfst.add ("id");
+    mfst[0].setComponents ({"model", "material"});
+    mfst[0].insert (1, vector<string>{"/scene/chair", "wood"});
+    mfst[0].insert (2, vector<string>{"/scene/table", "wood"});
+    mfst[0].insert (1llu << 40, vector<string>{"/scene/lamp", "glass"});
+    mfst.add ("instanceid");
+    mfst[1].setComponent ("name");
+    mfst[1].insert (0xffffffffffffffffllu, "last");
+
+    vector<char> data;
+    mfst.serialize (data);
+    assert (IDManifest (data.data (), data.data () + data.size ()) == mfst);
+
+    for (size_t size = 0; size < data.size (); ++size)
+    {
+        checkDamagedManifest (
+            vector<char> (data.begin (), data.begin () + size),
+            "only " + std::to_string (size) + " bytes");
+    }
+
+    //
+    // one string that is longer than the data. The largest lengths would wrap
+    // around if they were added to the address of the string
+    //
+    for (int bits = 5; bits <= 64; ++bits)
+    {
+        uint64_t length = 0xffffffffffffffffllu >> (64 - bits);
+
+        // version 0, and a list with one string
+        vector<char> longString = {0, 0, 0, 0, 1, 0, 0, 0};
+        for (uint64_t rest = length; rest > 0; rest >>= 7)
+        {
+            longString.push_back (char ((rest & 127) | (rest > 127 ? 128 : 0)));
+        }
+        longString.resize (longString.size () + 16);
+        checkDamagedManifest (
+            longString, "string length " + std::to_string (length));
+    }
+}
+
+//
 // generate a string of up to 32 characters that could be something
 // found in a manifest, using A-Z,a-z,0-9 only
 //
@@ -594,4 +660,7 @@ testIDManifest (const std::string& tempDir)
 
     // test the API prevents creating invalid manifests
     testDoingBadThings ();
+
+    // test that damaged manifests are detected
+    testDamagedManifests ();
 }
