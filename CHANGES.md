@@ -9,6 +9,7 @@
 * [Version 3.5.2](#version-352-october-2-2026) October 2, 2026
 * [Version 3.5.1](#version-351-september-25-2026) September 25, 2026
 * [Version 3.5.0](#version-350-september-21-2026) September 21, 2026
+* [Version 3.4.20](#version-3420-january-2-2027) January 2, 2027
 * [Version 3.4.19](#version-3419-november-22-2026) November 22, 2026
 * [Version 3.4.18](#version-3418-november-7-2026) November 7, 2026
 * [Version 3.4.17](#version-3417-october-30-2026) October 30 2026
@@ -923,6 +924,46 @@ This release addresses the following security vulnerabilities:
   Bump openjph from 0.25.2 to 0.25.3 (by @app/dependabot)
 * [2179](https://github.com/AcademySoftwareFoundation/openexr/pull/2179)
   Bump readthedocs/actions from 1.2 to 1.5 (by @app/dependabot)
+
+## Version 3.4.20 (January 2, 2027)
+
+Patch release of OpenEXR v3.4 that addresses the following security
+vulnerabilities:
+
+* ***CVE Pending*** ([GHSA-5P6G-VW4P-4GFH](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-5p6g-vw4p-4gfh)) OpenEXRCore B44/B44A encoder heap-buffer-overflow WRITE in compress_b44_impl()
+* ***CVE Pending*** ([GHSA-65CM-HFM7-PGVV](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-65cm-hfm7-pgvv)) NULL pointer dereference in DwaCompressor_uncompress() / internal_zip_reconstruct_bytes() and 32-bit truncation heap over-read
+* ***CVE Pending*** ([GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)) Python wheels for Linux load libraries from a directory in /tmp that any local user can create
+
+[!WARNING]
+Python users on Linux should upgrade to 3.4.20 (or 3.5.6). The Linux
+wheels on PyPI for 3.4 releases prior to 3.4.20 contain an insecure
+library search path that could allow a local user on a shared system
+to execute code as another user. See
+[GHSA-WPX5-G4MV-732W](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-WPX5-G4MV-732W)
+for details.
+
+    pip install --upgrade 'openexr>=3.4.20,<3.5'
+
+### Merged Pull Requests
+
+* [2975](https://github.com/AcademySoftwareFoundation/openexr/pull/2975)
+  Fix heap-buffer-overflow write in B44/B44A encoder for narrow tall tiles (by @cary-ilm/Cary Phillips)
+* [2973](https://github.com/AcademySoftwareFoundation/openexr/pull/2973)
+  Fix NULL-pointer dereference and integer truncation in DWA decompression (by @cary-ilm/Cary Phillips)
+* [2970](https://github.com/AcademySoftwareFoundation/openexr/pull/2970)
+  Don't embed the build's temporary install dir in wheel rpaths (by @cary-ilm/Cary Phillips)
+
+### Merged Documentation Pull Requests
+
+* [2896](https://github.com/AcademySoftwareFoundation/openexr/pull/2896)
+  Add CVE-2026-133466 to 3.5.3 and 3.4.19 notes (by @cary-ilm/Cary Phillips)
+* [2853](https://github.com/AcademySoftwareFoundation/openexr/pull/2853)
+  Release notes for v3.5.5 (by @cary-ilm/Cary Phillips)
+
+### Merged Workflow Pull Requests
+
+* [2881](https://github.com/AcademySoftwareFoundation/openexr/pull/2881)
+  ci: run oss-fuzz only on main (by @cary-ilm/Cary Phillips)
 
 ## Version 3.4.19 (November 22, 2026)
 
