@@ -3,7 +3,7 @@
 
 # OpenEXR Release Notes
 
-* [Version 3.5.6](#version-356-january-1-2027) January 1, 2027
+* [Version 3.5.6](#version-356-january-2-2027) January 2, 2027
 * [Version 3.5.5](#version-355-november-22-2026) November 22, 2026
 * [Version 3.5.4](#version-354-november-11-2026) November 11, 2026
 * [Version 3.5.3](#version-353-october-30-2026) October 30, 2026
@@ -129,11 +129,11 @@
 * [Version 1.0.1](#version-101)
 * [Version 1.0](#version-10)
 
-## Version 3.5.6 (January 1, 2027)
+## Version 3.5.6 (January 2, 2027)
 
-Patch release of OpenEXR v3.5 that fixes several bugs, most involving
-corrupt or malformed input files or unusual API usage that could
-trigger out-of-bounds memory access:
+Patch release of OpenEXR v3.5 that fixes several bugs and security
+vulnerabilities, most involving corrupt or malformed input files or
+unusual API usage that could trigger out-of-bounds memory access:
 
 * Fixed heap out-of-bounds writes in OpenEXRCore when reading
   y-subsampled channels from chunks that don't start on a multiple of
@@ -225,8 +225,8 @@ Also:
 
 This release addresses the following security vulnerabilities:
 
-* ***CVE Pending*** ([GHSA-5P6G-VW4P-4GFH](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-5p6g-vw4p-4gfh)) OpenEXRCore B44/B44A encoder heap-buffer-overflow WRITE in compress_b44_impl()
-* ***CVE Pending*** ([GHSA-65CM-HFM7-PGVV](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-65cm-hfm7-pgvv)) NULL pointer dereference in DwaCompressor_uncompress() / internal_zip_reconstruct_bytes() and 32-bit truncation heap over-read
+* ***CVE Pending*** ([GHSA-5P6G-VW4P-4GFH](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-5p6g-vw4p-4gfh)) OpenEXRCore B44/B44A encoder heap-buffer-overflow WRITE in `compress_b44_impl()`
+* ***CVE Pending*** ([GHSA-65CM-HFM7-PGVV](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-65cm-hfm7-pgvv)) NULL pointer dereference in `DwaCompressor_uncompress()` / `internal_zip_reconstruct_bytes()` and 32-bit truncation heap over-read
 * ***CVE Pending*** ([GHSA-HQRW-42W6-JRHP](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-HQRW-42W6-JRHP)) OpenEXRCore `generic_unpack` heap out-of-bounds write with ySampling > 1
 * ***CVE Pending*** ([GHSA-6XQC-V34J-C9JF](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-6XQC-V34J-C9JF)) Heap buffer overflow write in OpenEXRCore `generic_unpack_deep` when `user_line_begin_skip` is non-zero
 * ***CVE Pending*** ([GHSA-FJ6H-QXM6-439C](https://github.com/AcademySoftwareFoundation/openexr/security/advisories/GHSA-FJ6H-QXM6-439C)) HTJ2K decoder reuses a partially parsed cached channel map after a corrupt chunk
@@ -246,31 +246,31 @@ for details.
 ### Merged Pull Requests
 
 * [2976](https://github.com/AcademySoftwareFoundation/openexr/pull/2976)
-  Check attribute types in exr_attr_set_user and exr_attr_set_channels (by @cary-ilm/Cary Phillips)
+  Check attribute types in `exr_attr_set_user` and `exr_attr_set_channels` (by @cary-ilm/Cary Phillips)
 * [2975](https://github.com/AcademySoftwareFoundation/openexr/pull/2975)
   Fix heap-buffer-overflow write in B44/B44A encoder for narrow tall tiles (by @cary-ilm/Cary Phillips)
 * [2974](https://github.com/AcademySoftwareFoundation/openexr/pull/2974)
-  Properly handle NaN in DeepCompositing::sort (by @cary-ilm/Cary Phillips)
+  Properly handle NaN in `DeepCompositing::sort` (by @cary-ilm/Cary Phillips)
 * [2973](https://github.com/AcademySoftwareFoundation/openexr/pull/2973)
   Fix NULL-pointer dereference and integer truncation in DWA decompression (by @cary-ilm/Cary Phillips)
 * [2972](https://github.com/AcademySoftwareFoundation/openexr/pull/2972)
-  Fix heap over-reads in hufUncompress (by @cary-ilm/Cary Phillips)
+  Fix heap over-reads in `hufUncompress` (by @cary-ilm/Cary Phillips)
 * [2971](https://github.com/AcademySoftwareFoundation/openexr/pull/2971)
-  Make the testWriteDeep pack routine endian-safe (by @cary-ilm/Cary Phillips)
+  Make the `testWriteDeep` pack routine endian-safe (by @cary-ilm/Cary Phillips)
 * [2970](https://github.com/AcademySoftwareFoundation/openexr/pull/2970)
   Don't embed the build's temporary install dir in wheel rpaths (by @cary-ilm/Cary Phillips)
 * [2965](https://github.com/AcademySoftwareFoundation/openexr/pull/2965)
   Core: compress the deep sample count table instead of uninitialized memory (by @17krishna8/VAMSI KRISHNA)
 * [2964](https://github.com/AcademySoftwareFoundation/openexr/pull/2964)
-  Fix interaction with y_sampling and lines per chunk not being multiples (by @kdt3rd/Kimball Thurston)
+  Fix interaction with `y_sampling` and lines per chunk not being multiples (by @kdt3rd/Kimball Thurston)
 * [2961](https://github.com/AcademySoftwareFoundation/openexr/pull/2961)
   Core: bound the reconstructed deep leader's sample table size by the file size (by @17krishna8/VAMSI KRISHNA)
 * [2958](https://github.com/AcademySoftwareFoundation/openexr/pull/2958)
-  fix partial writePixels() buffer size for y-subsampled channels (by @Dilshad-Tanvi)
+  fix partial `writePixels()` buffer size for y-subsampled channels (by @Dilshad-Tanvi)
 * [2957](https://github.com/AcademySoftwareFoundation/openexr/pull/2957)
   python: preserve floats in legacy Box2f and Chromaticities attributes (by @kvnloo/Kevin Rajan)
 * [2956](https://github.com/AcademySoftwareFoundation/openexr/pull/2956)
-  OpenEXRCore: honor user_line_begin_skip in generic_unpack_deep (by @cary-ilm/Cary Phillips)
+  OpenEXRCore: honor `user_line_begin_skip` in `generic_unpack_deep` (by @cary-ilm/Cary Phillips)
 * [2953](https://github.com/AcademySoftwareFoundation/openexr/pull/2953)
   Fix deep.cpp test build errors (by @cary-ilm/Cary Phillips)
 * [2952](https://github.com/AcademySoftwareFoundation/openexr/pull/2952)
@@ -280,9 +280,9 @@ for details.
 * [2947](https://github.com/AcademySoftwareFoundation/openexr/pull/2947)
   Check entry component counts in IDManifest::serialize() (by @Dilshad-Tanvi)
 * [2946](https://github.com/AcademySoftwareFoundation/openexr/pull/2946)
-  DeepTiledInputFile: count tiles with size_t like TiledInputFile (by @mr-hrydarie/Hrydarie)
+  DeepTiledInputFile: count tiles with `size_t` like TiledInputFile (by @mr-hrydarie/Hrydarie)
 * [2945](https://github.com/AcademySoftwareFoundation/openexr/pull/2945)
-  core: reject negative sizes in scratch_seq_skip (by @mr-hrydarie/Hrydarie)
+  core: reject negative sizes in `scratch_seq_skip` (by @mr-hrydarie/Hrydarie)
 * [2944](https://github.com/AcademySoftwareFoundation/openexr/pull/2944)
   bound bytes attribute type hint length before narrowing to int (by @Dilshad-Tanvi)
 * [2943](https://github.com/AcademySoftwareFoundation/openexr/pull/2943)
@@ -294,13 +294,13 @@ for details.
 * [2935](https://github.com/AcademySoftwareFoundation/openexr/pull/2935)
   Bazel build: Improve variable substitution (by @Vertexwahn/Vertexwahn)
 * [2932](https://github.com/AcademySoftwareFoundation/openexr/pull/2932)
-  Core: check the hufUnpackEncTable() result in internal_huf_decompress() (by @17krishna8/VAMSI KRISHNA)
+  Core: check the hufUnpackEncTable() result in `internal_huf_decompress()` (by @17krishna8/VAMSI KRISHNA)
 * [2929](https://github.com/AcademySoftwareFoundation/openexr/pull/2929)
   Core: free the tile level counts allocation on invalid level size (by @17krishna8/VAMSI KRISHNA)
 * [2927](https://github.com/AcademySoftwareFoundation/openexr/pull/2927)
   Core: convert the deep scanline chunk sample-size header to big-endian on write (by @17krishna8/VAMSI KRISHNA)
 * [2921](https://github.com/AcademySoftwareFoundation/openexr/pull/2921)
-  Bazel support: Add package_metadata (by @Vertexwahn/Vertexwahn)
+  Bazel support: Add `package_metadata` (by @Vertexwahn/Vertexwahn)
 * [2919](https://github.com/AcademySoftwareFoundation/openexr/pull/2919)
   Add a catch-all CODEOWNERS rule (by @cary-ilm/Cary Phillips)
 * [2918](https://github.com/AcademySoftwareFoundation/openexr/pull/2918)
@@ -326,7 +326,7 @@ for details.
 * [2887](https://github.com/AcademySoftwareFoundation/openexr/pull/2887)
   Check for failed libdeflate decompressor allocation in ZIP decode (by @cary-ilm/Cary Phillips)
 * [2883](https://github.com/AcademySoftwareFoundation/openexr/pull/2883)
-  Honor user_line_begin_skip/end_ignore in read_uncompressed_direct() (by @Dilshad-Tanvi)
+  Honor `user_line_begin_skip`/`end_ignore` in `read_uncompressed_direct()` (by @Dilshad-Tanvi)
 * [2879](https://github.com/AcademySoftwareFoundation/openexr/pull/2879)
   Fill yTileCoords slices tile-relative in InputFile tiled reads (by @Dilshad-Tanvi)
 * [2878](https://github.com/AcademySoftwareFoundation/openexr/pull/2878)
@@ -370,7 +370,7 @@ for details.
 * [2949](https://github.com/AcademySoftwareFoundation/openexr/pull/2949)
   move codecov.yml to .github (by @cary-ilm/Cary Phillips)
 * [2920](https://github.com/AcademySoftwareFoundation/openexr/pull/2920)
-  Run premerge CI on merge_group events (by @cary-ilm/Cary Phillips)
+  Run premerge CI on `merge_group` events (by @cary-ilm/Cary Phillips)
 * [2917](https://github.com/AcademySoftwareFoundation/openexr/pull/2917)
   CI: prefer pre-installed dependencies in /usr/local on all macOS builds (by @cary-ilm/Cary Phillips)
 * [2916](https://github.com/AcademySoftwareFoundation/openexr/pull/2916)
