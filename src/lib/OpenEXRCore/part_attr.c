@@ -1455,6 +1455,14 @@ exr_attr_set_channels (
     {
         exr_attr_chlist_t clist;
 
+        if (attr->type != EXR_ATTR_CHLIST)
+            return EXR_UNLOCK_AND_RETURN (ctxt->print_error (
+                ctxt,
+                EXR_ERR_ATTR_TYPE_MISMATCH,
+                "'%s' requested type 'chlist', but attribute is type '%s'",
+                name,
+                attr->type_name));
+
         rv = exr_attr_chlist_duplicate (ctxt, &clist, channels);
         if (rv != EXR_ERR_SUCCESS) return EXR_UNLOCK_AND_RETURN (rv);
 
@@ -2527,8 +2535,17 @@ exr_attr_set_user (
     if (rv == EXR_ERR_NO_ATTR_BY_NAME)
     {
         if (ctxt->mode != EXR_CONTEXT_WRITE) return EXR_UNLOCK_AND_RETURN (rv);
+        /* a built-in type name would create a non-opaque attribute */
+        if (type && internal_exr_is_standard_type (type))
+            return EXR_UNLOCK_AND_RETURN (ctxt->print_error (
+                ctxt,
+                EXR_ERR_ATTR_TYPE_MISMATCH,
+                "'%s' requested type '%s', which is a built-in type, not a user type",
+                name,
+                type));
         rv = exr_attr_list_add_by_type (
             ctxt, &(part->attributes), name, type, 0, NULL, &(attr));
+        if (rv != EXR_ERR_SUCCESS) return EXR_UNLOCK_AND_RETURN (rv);
     }
     else if (rv == EXR_ERR_SUCCESS)
     {
