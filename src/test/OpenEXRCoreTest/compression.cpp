@@ -1674,15 +1674,207 @@ testPXR24Compression (const std::string& tempdir)
     testComp (tempdir, EXR_COMPRESSION_PXR24);
 }
 
+// B44 stores UINT channels as-is, so a chunk with only UINT channels
+// compresses to exactly its raw size. The reader then treats the chunk
+// as uncompressed, so the encoder must store the original interleaved
+// bytes rather than its per-channel scratch layout.
+static void
+testB44UintRoundTrip (const std::string& tempdir, exr_compression_t comp)
+{
+    const uint32_t a[2] = {1, 2}, b[2] = {3, 4};
+    uint32_t       ar[2] = {0, 0}, br[2] = {0, 0};
+    std::string    fn = tempdir + "b44_uint.exr";
+    exr_context_t  f;
+    int            partidx;
+    int32_t        step;
+
+    EXRCORE_TEST_RVAL (
+        exr_start_write (&f, fn.c_str (), EXR_WRITE_FILE_DIRECTLY, NULL));
+    EXRCORE_TEST_RVAL (
+        exr_add_part (f, "scan", EXR_STORAGE_SCANLINE, &partidx));
+    EXRCORE_TEST_RVAL (
+        exr_initialize_required_attr_simple (f, partidx, 1, 2, comp));
+    EXRCORE_TEST_RVAL (exr_add_channel (
+        f, partidx, "A", EXR_PIXEL_UINT, EXR_PERCEPTUALLY_LOGARITHMIC, 1, 1));
+    EXRCORE_TEST_RVAL (exr_add_channel (
+        f, partidx, "B", EXR_PIXEL_UINT, EXR_PERCEPTUALLY_LOGARITHMIC, 1, 1));
+    EXRCORE_TEST_RVAL (exr_write_header (f));
+    EXRCORE_TEST_RVAL (exr_get_scanlines_per_chunk (f, partidx, &step));
+
+    for (int y = 0; y < 2; y += step)
+    {
+        exr_chunk_info_t      cinfo;
+        exr_encode_pipeline_t encoder = EXR_ENCODE_PIPELINE_INITIALIZER;
+
+        EXRCORE_TEST_RVAL (
+            exr_write_scanline_chunk_info (f, partidx, y, &cinfo));
+        EXRCORE_TEST_RVAL (
+            exr_encoding_initialize (f, partidx, &cinfo, &encoder));
+        for (int c = 0; c < encoder.channel_count; ++c)
+        {
+            const uint32_t* src =
+                (encoder.channels[c].channel_name[0] == 'A' ? a : b) + y;
+            encoder.channels[c].encode_from_ptr   = (const uint8_t*) src;
+            encoder.channels[c].user_pixel_stride = 4;
+            encoder.channels[c].user_line_stride  = 4;
+        }
+        EXRCORE_TEST_RVAL (
+            exr_encoding_choose_default_routines (f, partidx, &encoder));
+        EXRCORE_TEST_RVAL (exr_encoding_run (f, partidx, &encoder));
+        EXRCORE_TEST_RVAL (exr_encoding_destroy (f, &encoder));
+    }
+    EXRCORE_TEST_RVAL (exr_finish (&f));
+
+    EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), NULL));
+    for (int y = 0; y < 2; y += step)
+    {
+        exr_chunk_info_t      cinfo;
+        exr_decode_pipeline_t decoder = EXR_DECODE_PIPELINE_INITIALIZER;
+
+        EXRCORE_TEST_RVAL (exr_read_scanline_chunk_info (f, 0, y, &cinfo));
+        EXRCORE_TEST_RVAL (exr_decoding_initialize (f, 0, &cinfo, &decoder));
+        for (int c = 0; c < decoder.channel_count; ++c)
+        {
+            uint32_t* dst =
+                (decoder.channels[c].channel_name[0] == 'A' ? ar : br) + y;
+            decoder.channels[c].decode_to_ptr     = (uint8_t*) dst;
+            decoder.channels[c].user_pixel_stride = 4;
+            decoder.channels[c].user_line_stride  = 4;
+        }
+        EXRCORE_TEST_RVAL (
+            exr_decoding_choose_default_routines (f, 0, &decoder));
+        EXRCORE_TEST_RVAL (exr_decoding_run (f, 0, &decoder));
+        EXRCORE_TEST_RVAL (exr_decoding_destroy (f, &decoder));
+    }
+    EXRCORE_TEST_RVAL (exr_finish (&f));
+    remove (fn.c_str ());
+
+    EXRCORE_TEST (ar[0] == 1 && ar[1] == 2);
+    EXRCORE_TEST (br[0] == 3 && br[1] == 4);
+}
+
+// A single tile that is 1 pixel wide and tall enough that the per-tile
+// compressed buffer's allocation (sized off the whole, tiny, packed
+// buffer) can be exceeded by the worst case 14-bytes-per-4x4-block B44
+// encoding of a HALF channel before the uncompressed fallback has a
+// chance to kick in. Regression test for a heap-buffer-overflow WRITE in
+// compress_b44_impl() when encoding such a narrow, tall tile.
+static void
+testB44NarrowTallTile (const std::string& tempdir, exr_compression_t comp)
+{
+    const int   H  = 1835036;
+    std::string fn = tempdir + "b44_narrow_tall.exr";
+
+    exr_context_t f;
+    int           partidx;
+
+    std::vector<uint16_t> half_a (H), half_b (H), half_d (H);
+    std::vector<uint32_t> uint_c (H);
+    for (int i = 0; i < H; ++i)
+    {
+        // Non-flat, varying values so pack() emits 14-byte blocks
+        // instead of taking the 3-byte flat-field shortcut.
+        half_a[i] = (uint16_t) (0x3c00 + (i % 37));
+        half_b[i] = (uint16_t) (0x3800 + (i % 53));
+        uint_c[i] = (uint32_t) i;
+        half_d[i] = (uint16_t) (0x3400 + (i % 29));
+    }
+
+    EXRCORE_TEST_RVAL (
+        exr_start_write (&f, fn.c_str (), EXR_WRITE_FILE_DIRECTLY, NULL));
+    EXRCORE_TEST_RVAL (
+        exr_add_part (f, "tiled", EXR_STORAGE_TILED, &partidx));
+    EXRCORE_TEST_RVAL (
+        exr_initialize_required_attr_simple (f, partidx, 1, H, comp));
+    EXRCORE_TEST_RVAL (exr_set_tile_descriptor (
+        f, partidx, 1, H, EXR_TILE_ONE_LEVEL, EXR_TILE_ROUND_DOWN));
+    EXRCORE_TEST_RVAL (exr_add_channel (
+        f, partidx, "A", EXR_PIXEL_HALF, EXR_PERCEPTUALLY_LOGARITHMIC, 1, 1));
+    EXRCORE_TEST_RVAL (exr_add_channel (
+        f, partidx, "B", EXR_PIXEL_HALF, EXR_PERCEPTUALLY_LOGARITHMIC, 1, 1));
+    EXRCORE_TEST_RVAL (exr_add_channel (
+        f, partidx, "C", EXR_PIXEL_UINT, EXR_PERCEPTUALLY_LOGARITHMIC, 1, 1));
+    EXRCORE_TEST_RVAL (exr_add_channel (
+        f, partidx, "D", EXR_PIXEL_HALF, EXR_PERCEPTUALLY_LOGARITHMIC, 1, 1));
+    EXRCORE_TEST_RVAL (exr_write_header (f));
+
+    {
+        exr_chunk_info_t      cinfo;
+        exr_encode_pipeline_t encoder = EXR_ENCODE_PIPELINE_INITIALIZER;
+
+        EXRCORE_TEST_RVAL (
+            exr_write_tile_chunk_info (f, partidx, 0, 0, 0, 0, &cinfo));
+        EXRCORE_TEST_RVAL (
+            exr_encoding_initialize (f, partidx, &cinfo, &encoder));
+        for (int c = 0; c < encoder.channel_count; ++c)
+        {
+            exr_coding_channel_info_t* ch  = encoder.channels + c;
+            const uint8_t*              src = nullptr;
+
+            switch (ch->channel_name[0])
+            {
+                case 'A': src = (const uint8_t*) half_a.data (); break;
+                case 'B': src = (const uint8_t*) half_b.data (); break;
+                case 'C': src = (const uint8_t*) uint_c.data (); break;
+                default: src = (const uint8_t*) half_d.data (); break;
+            }
+            ch->encode_from_ptr   = src;
+            ch->user_pixel_stride = ch->bytes_per_element;
+            ch->user_line_stride  = ch->bytes_per_element;
+        }
+        EXRCORE_TEST_RVAL (
+            exr_encoding_choose_default_routines (f, partidx, &encoder));
+        EXRCORE_TEST_RVAL (exr_encoding_run (f, partidx, &encoder));
+        EXRCORE_TEST_RVAL (exr_encoding_destroy (f, &encoder));
+    }
+    EXRCORE_TEST_RVAL (exr_finish (&f));
+
+    std::vector<uint32_t> uint_c_r (H, 0);
+    EXRCORE_TEST_RVAL (exr_start_read (&f, fn.c_str (), NULL));
+    {
+        exr_chunk_info_t      cinfo;
+        exr_decode_pipeline_t decoder = EXR_DECODE_PIPELINE_INITIALIZER;
+
+        EXRCORE_TEST_RVAL (
+            exr_read_tile_chunk_info (f, 0, 0, 0, 0, 0, &cinfo));
+        EXRCORE_TEST_RVAL (
+            exr_decoding_initialize (f, 0, &cinfo, &decoder));
+        for (int c = 0; c < decoder.channel_count; ++c)
+        {
+            exr_coding_channel_info_t* ch = decoder.channels + c;
+            if (ch->channel_name[0] != 'C') continue;
+
+            ch->decode_to_ptr     = (uint8_t*) uint_c_r.data ();
+            ch->user_pixel_stride = ch->bytes_per_element;
+            ch->user_line_stride  = ch->bytes_per_element;
+        }
+        EXRCORE_TEST_RVAL (
+            exr_decoding_choose_default_routines (f, 0, &decoder));
+        EXRCORE_TEST_RVAL (exr_decoding_run (f, 0, &decoder));
+        EXRCORE_TEST_RVAL (exr_decoding_destroy (f, &decoder));
+    }
+    EXRCORE_TEST_RVAL (exr_finish (&f));
+    remove (fn.c_str ());
+
+    // The UINT channel is stored verbatim by B44, so it must round-trip
+    // exactly whether or not the HALF channels ended up compressed or
+    // fell back to the uncompressed path.
+    EXRCORE_TEST (uint_c_r == uint_c);
+}
+
 void
 testB44Compression (const std::string& tempdir)
 {
+    testB44UintRoundTrip (tempdir, EXR_COMPRESSION_B44);
+    testB44NarrowTallTile (tempdir, EXR_COMPRESSION_B44);
     testComp (tempdir, EXR_COMPRESSION_B44);
 }
 
 void
 testB44ACompression (const std::string& tempdir)
 {
+    testB44UintRoundTrip (tempdir, EXR_COMPRESSION_B44A);
+    testB44NarrowTallTile (tempdir, EXR_COMPRESSION_B44A);
     testComp (tempdir, EXR_COMPRESSION_B44A);
 }
 
