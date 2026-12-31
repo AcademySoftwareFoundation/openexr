@@ -3,6 +3,8 @@
 
 add_executable(OpenEXRUtilTest
   main.cpp
+  testCheckFile.cpp
+  testCheckFile.h
   testFlatImage.cpp
   testFlatImage.h
   testDeepImage.cpp
@@ -35,6 +37,7 @@ function(DEFINE_OPENEXR_UTIL_TESTS)
 endfunction()
 
 define_openexr_util_tests(
+  testCheckFile
   testFlatImage
   testDeepImage
   testIO
