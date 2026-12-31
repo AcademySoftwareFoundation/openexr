@@ -1485,9 +1485,7 @@ edgeTileSampleCountTableSize (const std::string& tempDir)
 
                 //
                 // Exactly one matching chunk header per tile, and for
-                // NO_COMPRESSION the table must be the exact per-tile size
-                // (the pre-fix writer stored maxSampleCountTableSize bytes
-                // with the previous tile's counts in the tail).
+                // NO_COMPRESSION the table must be the exact per-tile size.
                 //
                 assert (hits == 1);
                 assert (found != string::npos);

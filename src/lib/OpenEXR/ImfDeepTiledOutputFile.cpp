@@ -981,14 +981,7 @@ TileBufferTask::execute ()
         }
 
         //
-        // If we can't make data shrink (or compression was disabled), then
-        // just use the raw data.  Store only tableDataSize bytes of it: the
-        // buffer is recycled between tiles, so the bytes past this tile's
-        // tableDataSize would otherwise hold the previous tile's sample
-        // counts.  The reader recognizes an uncompressed table by comparing
-        // the chunk header size against the exact per-tile table size, and
-        // the deep scanline writer and the C core both already store the raw
-        // table at that exact size.
+        // If we can't make data shrink (or compression was disabled), then just use the raw data.
         //
 
         if (!_tileBuffer->sampleCountTableCompressor ||
