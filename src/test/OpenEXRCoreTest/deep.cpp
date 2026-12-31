@@ -15,6 +15,7 @@
 #include "ImfDeepTiledInputFile.h"
 #include "ImfDeepTiledOutputFile.h"
 #include "ImfPartType.h"
+#include "../../lib/OpenEXRCore/internal_xdr.h"
 #include <cstring>
 #include <fstream>
 #include <random>
@@ -545,7 +546,24 @@ packDeepScanline (exr_encode_pipeline_t* encode)
                 (size_t) nsamples * (size_t) chan->bytes_per_element;
 
             prev = counts[x];
-            memcpy (dst, src, bytes);
+            // the packed stream is little-endian; the user samples are native
+            for (int32_t s = 0; s < nsamples; ++s)
+            {
+                if (chan->bytes_per_element == 2)
+                {
+                    uint16_t v;
+                    memcpy (&v, src + 2 * (size_t) s, 2);
+                    v = one_from_native16 (v);
+                    memcpy (dst + 2 * (size_t) s, &v, 2);
+                }
+                else
+                {
+                    uint32_t v;
+                    memcpy (&v, src + 4 * (size_t) s, 4);
+                    v = one_from_native32 (v);
+                    memcpy (dst + 4 * (size_t) s, &v, 4);
+                }
+            }
             dst += bytes;
             src += chan->user_pixel_stride;
             packed += bytes;
