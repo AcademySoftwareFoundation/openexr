@@ -731,15 +731,21 @@ Component Options
   immediately, and the OpenEXR library may not be thread-safe, so it
   should only be used by a single thread.
 
-* ``OPENEXR_BOUNDS_CHECKS``
+* ``OPENEXR_HARDENING``
 
-  Check accesses to ``std::vector``, ``std::string`` and other
-  containers of the C++ standard library at run time, in the
-  libraries, the binary programs and the python module. An access
-  outside of a container stops the program, instead of reading or
-  writing other memory. This uses the checks that libstdc++, libc++
-  and the MSVC standard library provide. It has no effect on the API
-  or the ABI. Default is ``ON``.
+  Use the checks that the C++ standard library provides, for example
+  for the index in ``std::vector`` and ``std::string``, in the
+  libraries, the binary programs and the python module. A failed
+  check stops the program, instead of reading or writing other
+  memory. This has no effect on the API or the ABI. Default is ``1``.
+
+  - ``0``: no checks
+  - ``1``: the checks that matter for security and cost little
+  - ``2``: more checks for wrong use of the library, which cost a
+    bit more
+
+  Only libc++ has different checks for the levels 1 and 2. With
+  libstdc++ and the MSVC standard library they are the same.
 
 * ``OPENEXR_INSTALL_TOOLS``
 
