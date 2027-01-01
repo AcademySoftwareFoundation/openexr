@@ -8,6 +8,7 @@
 
 void testReadBadArgs (const std::string& tempdir);
 void testReadBadFiles (const std::string& tempdir);
+void testReadIgnoresWriteFn (const std::string& tempdir);
 
 void testReadMeta (const std::string& tempdir);
 

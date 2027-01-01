@@ -8,6 +8,7 @@
 
 void testWriteBadArgs (const std::string& tempdir);
 void testWriteBadFiles (const std::string& tempdir);
+void testWriteIgnoresReadFn (const std::string& tempdir);
 
 void testWriteBaseHeader (const std::string& tempdir);
 void testWriteAttrs (const std::string& tempdir);

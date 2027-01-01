@@ -268,6 +268,9 @@ typedef struct _exr_context_initializer_v4
      * from normal filesystem files, and the filename provided is
      * attempted to be opened as such.
      *
+     * Expected to be `NULL` for a read-only operation, but is ignored
+     * if it is provided.
+     *
      * For update contexts, both read and write functions must be
      * provided if either is.
      *
