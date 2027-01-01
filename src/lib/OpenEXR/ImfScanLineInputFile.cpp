@@ -30,6 +30,15 @@ OPENEXR_IMF_INTERNAL_NAMESPACE_SOURCE_ENTER
 
 namespace {
 
+int64_t
+firstSampleAtOrAfter (int64_t coord, int64_t sampling)
+{
+    int64_t rem = coord % sampling;
+    if (rem < 0) rem += sampling;
+    if (rem != 0) coord += (sampling - rem);
+    return coord;
+}
+
 struct ScanLineProcess
 {
     ~ScanLineProcess ()
@@ -417,6 +426,15 @@ void ScanLineInputFile::Data::prepFillList (
 
         if (!curc)
         {
+            if (j.slice ().xSampling <= 0 || j.slice ().ySampling <= 0)
+                THROW (
+                    IEX_NAMESPACE::ArgExc,
+                    "X and/or y subsampling factors "
+                    "of \""
+                        << j.name ()
+                        << "\" channel "
+                           "must be greater than zero.");
+
             fill.push_back (j.slice ());
             continue;
         }
@@ -702,55 +720,63 @@ void ScanLineProcess::update_pointers (
 
 ////////////////////////////////////////
 
-void ScanLineProcess::run_fill (
-    const FrameBuffer *outfb,
-    int fbY,
-    const std::vector<Slice> &filllist)
+void
+ScanLineProcess::run_fill (
+    const FrameBuffer*        outfb,
+    int                       fbY,
+    const std::vector<Slice>& filllist)
 {
+    int64_t stop = static_cast<int64_t> (cinfo.start_y) +
+                   static_cast<int64_t> (cinfo.height) -
+                   static_cast<int64_t> (decoder.user_line_end_ignore);
+    int64_t ex = static_cast<int64_t> (cinfo.start_x) +
+                 static_cast<int64_t> (cinfo.width);
+
     for (auto& s: filllist)
     {
-        uint8_t*       ptr;
+        int64_t xs      = s.xSampling;
+        int64_t ys      = s.ySampling;
+        int64_t sampleX = firstSampleAtOrAfter (cinfo.start_x, xs);
+        int64_t sampleY = firstSampleAtOrAfter (fbY, ys);
 
-        ptr  = reinterpret_cast<uint8_t*> (s.base);
-        ptr += int64_t (cinfo.start_x / s.xSampling) * int64_t (s.xStride);
-        ptr += int64_t (fbY / s.ySampling) * int64_t (s.yStride);
+        if (sampleX >= ex || sampleY >= stop) continue;
+
+        uint8_t* ptr = reinterpret_cast<uint8_t*> (s.base);
+        ptr += (sampleX / xs) * static_cast<int64_t> (s.xStride);
+        ptr += (sampleY / ys) * static_cast<int64_t> (s.yStride);
 
         // TODO: update ImfMisc, lift fill type / value
-        int stop = cinfo.start_y + cinfo.height - decoder.user_line_end_ignore;
-        for ( int start = fbY; start < stop; ++start )
+        for (int64_t start = sampleY; start < stop; start += ys)
         {
-            if (start % s.ySampling) continue;
-
             uint8_t* outptr = ptr;
-            for ( int sx = cinfo.start_x, ex = cinfo.start_x + cinfo.width;
-                  sx < ex; ++sx )
+            for (int64_t sx = sampleX; sx < ex; sx += xs)
             {
-                if (sx % s.xSampling) continue;
-
                 switch (s.type)
                 {
                     case OPENEXR_IMF_INTERNAL_NAMESPACE::UINT:
                     {
-                        unsigned int fillVal = (unsigned int) (s.fillValue);
-                        *(unsigned int*)outptr = fillVal;
+                        unsigned int fillVal =
+                            static_cast<unsigned int> (s.fillValue);
+                        *reinterpret_cast<unsigned int*> (outptr) = fillVal;
                         break;
                     }
 
                     case OPENEXR_IMF_INTERNAL_NAMESPACE::HALF:
                     {
                         half fillVal = half (s.fillValue);
-                        *(half*)outptr = fillVal;
+                        *reinterpret_cast<half*> (outptr) = fillVal;
                         break;
                     }
 
                     case OPENEXR_IMF_INTERNAL_NAMESPACE::FLOAT:
                     {
-                        float fillVal = float (s.fillValue);
-                        *(float*)outptr = fillVal;
+                        float fillVal = static_cast<float> (s.fillValue);
+                        *reinterpret_cast<float*> (outptr) = fillVal;
                         break;
                     }
                     default:
-                        throw IEX_NAMESPACE::ArgExc ("Unknown pixel data type.");
+                        throw IEX_NAMESPACE::ArgExc (
+                            "Unknown pixel data type.");
                 }
                 outptr += s.xStride;
             }

@@ -1079,6 +1079,304 @@ testRereadFrameBuffer (const std::string& tempDir)
     remove (path.c_str ());
 }
 
+//
+// Verify ScanLineProcess::run_fill() computes sampled X/Y start offsets
+// correctly when fbY or dataWindow.min.x is not a multiple of the fill
+// slice's subsampling factor (including negative coordinates, multi-chunk
+// ZIP reads where lines-per-chunk is not a multiple of ySampling, partial
+// reads, 1-line reads via run_unpack, and zero-sampled-line ranges).
+//
+void
+testSubsampledFill (const std::string& tempDir)
+{
+    cout << "Testing subsampled fill slices in ScanLineInputFile" << endl;
+
+    const std::string path = tempDir + "imf_test_subsampled_fill.exr";
+
+    //
+    // 1. Partial readPixels(1, 15) on a 16-line ZIP chunk with ySampling = 2:
+    //    sampled lines in [1, 15] are y = 2..14 (rows 1..7). Row 0 (y = 0)
+    //    and row 8 (y = 16) are sentinels that must remain untouched.
+    //
+    {
+        const int W = 8;
+        const int H = 16;
+        Header    hdr (W, H);
+        hdr.compression () = ZIP_COMPRESSION;
+        hdr.channels ().insert ("R", Channel (HALF));
+
+        vector<half> rOut (W * H, half (1.f));
+        FrameBuffer  wfb;
+        wfb.insert (
+            "R",
+            Slice (
+                HALF,
+                reinterpret_cast<char*> (rOut.data ()),
+                sizeof (half),
+                W * sizeof (half)));
+
+        {
+            OutputFile out (path.c_str (), hdr);
+            out.setFrameBuffer (wfb);
+            out.writePixels (H);
+        }
+
+        const int            guardRows = (H / 2) + 1;
+        vector<half>         rIn (W * H, half (0.f));
+        vector<half>         fh (W * guardRows, half (-1.f));
+        vector<float>        ff (W * guardRows, -1.f);
+        vector<unsigned int> fu (W * guardRows, 999u);
+
+        InputFile   in (path.c_str ());
+        FrameBuffer rfb;
+        rfb.insert (
+            "R",
+            Slice (
+                HALF,
+                reinterpret_cast<char*> (rIn.data ()),
+                sizeof (half),
+                W * sizeof (half)));
+        rfb.insert (
+            "FH",
+            Slice (
+                HALF,
+                reinterpret_cast<char*> (fh.data ()),
+                sizeof (half),
+                W * sizeof (half),
+                1,
+                2,
+                7.0));
+        rfb.insert (
+            "FF",
+            Slice (
+                FLOAT,
+                reinterpret_cast<char*> (ff.data ()),
+                sizeof (float),
+                W * sizeof (float),
+                1,
+                2,
+                3.5));
+        rfb.insert (
+            "FU",
+            Slice (
+                IMF::UINT,
+                reinterpret_cast<char*> (fu.data ()),
+                sizeof (unsigned int),
+                W * sizeof (unsigned int),
+                1,
+                2,
+                42.0));
+        in.setFrameBuffer (rfb);
+        in.readPixels (1, 15);
+
+        for (int row = 0; row < guardRows; ++row)
+        {
+            bool expectFilled = (row >= 1 && row <= 7);
+            for (int x = 0; x < W; ++x)
+            {
+                int idx = row * W + x;
+                assert (fh[idx] == (expectFilled ? half (7.f) : half (-1.f)));
+                assert (ff[idx] == (expectFilled ? 3.5f : -1.f));
+                assert (fu[idx] == (expectFilled ? 42u : 999u));
+            }
+        }
+
+        // Range containing zero sampled lines (y = 1 only, ySampling = 2):
+        // must not touch any row in the buffer.
+        std::fill (fh.begin (), fh.end (), half (-2.f));
+        in.readPixels (1, 1);
+        for (size_t i = 0; i < fh.size (); ++i)
+            assert (fh[i] == half (-2.f));
+
+        // Non-positive sampling factors on fill slices must throw ArgExc.
+        for (int bad : {0, -1})
+        {
+            for (int axis = 0; axis < 2; ++axis)
+            {
+                FrameBuffer badfb;
+                badfb.insert (
+                    "R",
+                    Slice (
+                        HALF,
+                        reinterpret_cast<char*> (rIn.data ()),
+                        sizeof (half),
+                        W * sizeof (half)));
+                badfb.insert (
+                    "BAD",
+                    Slice (
+                        HALF,
+                        reinterpret_cast<char*> (fh.data ()),
+                        sizeof (half),
+                        W * sizeof (half),
+                        axis == 0 ? bad : 1,
+                        axis == 1 ? bad : 1,
+                        1.0));
+                bool caught = false;
+                try
+                {
+                    in.readPixels (badfb, 0, H - 1);
+                }
+                catch (const IEX_NAMESPACE::ArgExc&)
+                {
+                    caught = true;
+                }
+                assert (caught);
+            }
+        }
+    }
+
+    //
+    // 2. Full read of a 32-line ZIP file (16 lines/chunk) with ySampling = 3:
+    //    chunk 1 starts at fbY = 16 (not a multiple of 3). Verify full read
+    //    (both single- and multi-threaded) and 1-line-at-a-time reads.
+    //
+    {
+        const int W     = 8;
+        const int H     = 32;
+        const int slots = 11; // y = 0, 3, 6, ..., 30
+        Header    hdr (W, H);
+        hdr.compression () = ZIP_COMPRESSION;
+        hdr.channels ().insert ("R", Channel (HALF));
+
+        vector<half> rOut (W * H, half (2.f));
+        FrameBuffer  wfb;
+        wfb.insert (
+            "R",
+            Slice (
+                HALF,
+                reinterpret_cast<char*> (rOut.data ()),
+                sizeof (half),
+                W * sizeof (half)));
+
+        {
+            OutputFile out (path.c_str (), hdr);
+            out.setFrameBuffer (wfb);
+            out.writePixels (H);
+        }
+
+        int maxThreads = ILMTHREAD_NAMESPACE::supportsThreads () ? 2 : 0;
+        for (int n = 0; n <= maxThreads; ++n)
+        {
+            if (ILMTHREAD_NAMESPACE::supportsThreads ())
+                setGlobalThreadCount (n);
+
+            // Sentinel row before index 0 and after index slots - 1.
+            vector<half> rIn (W * H, half (0.f));
+            vector<half> a (W * (slots + 2), half (-1.f));
+            char*        base =
+                reinterpret_cast<char*> (a.data () + W); // index 0 -> a[W]
+
+            InputFile   in (path.c_str ());
+            FrameBuffer rfb;
+            rfb.insert (
+                "R",
+                Slice (
+                    HALF,
+                    reinterpret_cast<char*> (rIn.data ()),
+                    sizeof (half),
+                    W * sizeof (half)));
+            rfb.insert (
+                "A",
+                Slice (
+                    HALF, base, sizeof (half), W * sizeof (half), 1, 3, 5.0));
+            in.setFrameBuffer (rfb);
+            in.readPixels (0, H - 1);
+
+            for (int row = -1; row <= slots; ++row)
+            {
+                bool expectFilled = (row >= 0 && row < slots);
+                for (int x = 0; x < W; ++x)
+                {
+                    half val = a[(row + 1) * W + x];
+                    assert (val == (expectFilled ? half (5.f) : half (-1.f)));
+                }
+            }
+
+            // Also test 1-line-at-a-time read loop (exercises run_unpack).
+            std::fill (a.begin (), a.end (), half (-1.f));
+            for (int y = 0; y < H; ++y)
+                in.readPixels (y);
+
+            for (int row = -1; row <= slots; ++row)
+            {
+                bool expectFilled = (row >= 0 && row < slots);
+                for (int x = 0; x < W; ++x)
+                {
+                    half val = a[(row + 1) * W + x];
+                    assert (val == (expectFilled ? half (5.f) : half (-1.f)));
+                }
+            }
+        }
+    }
+
+    //
+    // 3. Positive and negative non-aligned dataWindow origins with both
+    //    xSampling = 2 and ySampling = 2 on a missing fill slice.
+    //
+    const Box2i windows[] = {
+        Box2i (V2i (1, 1), V2i (7, 7)), // sampled: {2, 4, 6} -> 1..3
+        Box2i (V2i (-3, -3), V2i (5, 5)), // sampled: {-2, 0, 2, 4} -> -1..2
+    };
+
+    for (const Box2i& dw: windows)
+    {
+        int    W = dw.max.x - dw.min.x + 1;
+        int    H = dw.max.y - dw.min.y + 1;
+        Header hdr (dw, dw);
+        hdr.compression () = ZIP_COMPRESSION;
+        hdr.channels ().insert ("R", Channel (HALF));
+
+        vector<half> rOut (W * H, half (1.f));
+        FrameBuffer  wfb;
+        wfb.insert ("R", Slice::Make (HALF, rOut.data (), dw));
+
+        {
+            OutputFile out (path.c_str (), hdr);
+            out.setFrameBuffer (wfb);
+            out.writePixels (H);
+        }
+
+        // Allocate a grid covering sampled indices [-2..4] x [-2..4] so both
+        // windows sit inside with surrounding sentinel cells.
+        const int    idxMin = -2;
+        const int    idxMax = 4;
+        const int    span   = idxMax - idxMin + 1;
+        vector<half> rIn (W * H, half (0.f));
+        vector<half> a (span * span, half (-1.f));
+
+        // Address of index (0, 0) in `a`:
+        char* base = reinterpret_cast<char*> (
+            a.data () + (-idxMin) * span + (-idxMin));
+
+        InputFile   in (path.c_str ());
+        FrameBuffer rfb;
+        rfb.insert ("R", Slice::Make (HALF, rIn.data (), dw));
+        rfb.insert (
+            "A",
+            Slice (
+                HALF, base, sizeof (half), span * sizeof (half), 2, 2, 9.0));
+        in.setFrameBuffer (rfb);
+        in.readPixels (dw.min.y, dw.max.y);
+
+        for (int sy = idxMin; sy <= idxMax; ++sy)
+        {
+            int y = sy * 2;
+            for (int sx = idxMin; sx <= idxMax; ++sx)
+            {
+                int  x = sx * 2;
+                bool expectFilled =
+                    (x >= dw.min.x && x <= dw.max.x && y >= dw.min.y &&
+                     y <= dw.max.y);
+                half val = a[(sy - idxMin) * span + (sx - idxMin)];
+                assert (val == (expectFilled ? half (9.f) : half (-1.f)));
+            }
+        }
+    }
+
+    remove (path.c_str ());
+    cout << "ok\n" << endl;
+}
+
 } // namespace
 
 void
@@ -1086,6 +1384,7 @@ testScanLineApi (const std::string& tempDir)
 {
     testReread();
     testRereadFrameBuffer (tempDir);
+    testSubsampledFill (tempDir);
 
     try
     {
