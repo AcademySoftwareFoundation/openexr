@@ -985,9 +985,9 @@ TileBufferTask::execute ()
         //
 
         if (!_tileBuffer->sampleCountTableCompressor ||
-            _tileBuffer->sampleCountTableSize >= _ofd->maxSampleCountTableSize)
+            _tileBuffer->sampleCountTableSize >= tableDataSize)
         {
-            _tileBuffer->sampleCountTableSize = _ofd->maxSampleCountTableSize;
+            _tileBuffer->sampleCountTableSize = tableDataSize;
             _tileBuffer->sampleCountTablePtr =
                 _tileBuffer->sampleCountTableBuffer;
         }
