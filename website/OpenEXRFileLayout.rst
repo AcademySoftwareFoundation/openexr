@@ -1060,6 +1060,10 @@ integers, floating-point numbers and text strings. The third column of the table
 indicate how those basic objects form compound objects such as attributes 
 or the line offset table.
 
+The floating point pixel values in the table below have been rounded to the shortest decimal number that converts
+back to the same bytes. For example, the bytes ``54 29`` are the ``HALF``
+value 0.0416259765625, shown as 0.04163.
+
 Download the :download:`sample.exr <downloads/sample.exr>`.
 
 .. table::
@@ -1732,23 +1736,23 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |                       |
   |00         |            |                       |
   +-----------+------------+-----------------------+
-  |00         |0.000       |pixel data             |
+  |00         |0.0         |pixel data             |
   +-----------+            |for G                  |
   |00         |            |channel                |
   +-----------+------------+                       +
-  |54         |0.042       |                       |
+  |54         |0.04163     |                       |
   +-----------+            |                       |
   |29         |            |                       |
   +-----------+------------+                       +
-  |d5         |0.365       |                       |
+  |d5         |0.3645      |                       |
   +-----------+            |                       |
   |35         |            |                       |
   +-----------+------------+                       +
-  |e8         |0.092       |                       |
+  |e8         |0.0923      |                       |
   +-----------+            |                       |
   |2d         |            |                       |
   +-----------+------------+-----------------------+
-  |5c         |0.000985395 |pixel data             |
+  |5c         |0.0009853947|pixel data             |
   +-----------+            |for Z                  |
   |28         |            |channel                |
   +-----------+            |                       |
@@ -1756,7 +1760,7 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |                       |
   |3a         |            |                       |
   +-----------+------------+                       |
-  |cf         |0.176643    |                       |
+  |cf         |0.17664264  |                       |
   +-----------+            |                       |
   |e1         |            |                       |
   +-----------+            |                       |
@@ -1764,7 +1768,7 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |                       |
   |3e         |            |                       |
   +-----------+------------+                       +
-  |8b         |0.0913306   |                       |
+  |8b         |0.09133061  |                       |
   +-----------+            |                       |
   |0b         |            |                       |
   +-----------+            |                       |
@@ -1772,7 +1776,7 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |                       |
   |3d         |            |                       |
   +-----------+------------+                       +
-  |89         |0.487217    |                       |
+  |89         |0.48721722  |                       |
   +-----------+            |                       |
   |74         |            |                       |
   +-----------+            |                       |
@@ -1800,11 +1804,11 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |for G                  |
   |38         |            |channel                |
   +-----------+------------+                       +
-  |76         |0.233       |                       |
+  |76         |0.2332      |                       |
   +-----------+            |                       |
   |33         |            |                       |
   +-----------+------------+                       +
-  |74         |0.932       |                       |
+  |74         |0.9316      |                       |
   +-----------+            |                       |
   |3b         |            |                       |
   +-----------+------------+                       +
@@ -1812,7 +1816,7 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |                       |
   |38         |            |                       |
   +-----------+------------+-----------------------+
-  |7f         |0.454433    |pixel data             |
+  |7f         |0.4544334   |pixel data             |
   +-----------+            |for Z                  |
   |ab         |            |channel                |
   +-----------+            |                       |
@@ -1820,7 +1824,7 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |                       |
   |3e         |            |                       |
   +-----------+------------+                       |
-  |8a         |0.831292    |                       |
+  |8a         |0.8312918   |                       |
   +-----------+            |                       |
   |cf         |            |                       |
   +-----------+            |                       |
@@ -1828,7 +1832,7 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |                       |
   |3f         |            |                       |
   +-----------+------------+                       +
-  |5b         |0.56806     |                       |
+  |5b         |0.5680596   |                       |
   +-----------+            |                       |
   |6c         |            |                       |
   +-----------+            |                       |
@@ -1836,7 +1840,7 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |                       |
   |3f         |            |                       |
   +-----------+------------+                       +
-  |20         |0.0508319   |                       |
+  |20         |0.050831914 |                       |
   +-----------+            |                       |
   |35         |            |                       |
   +-----------+            |                       |
@@ -1864,7 +1868,7 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |for G                  |
   |3a         |            |channel                |
   +-----------+------------+                       +
-  |0a         |0.252       |                       |
+  |0a         |0.2524      |                       |
   +-----------+            |                       |
   |34         |            |                       |
   +-----------+------------+                       +
@@ -1872,11 +1876,11 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |                       |
   |3b         |            |                       |
   +-----------+------------+                       +
-  |5d         |0.920       |                       |
+  |5d         |0.9204      |                       |
   +-----------+            |                       |
   |3b         |            |                       |
   +-----------+------------+-----------------------+
-  |38         |0.0189148   |pixel data             |
+  |38         |0.018914804 |pixel data             |
   +-----------+            |for Z                  |
   |f3         |            |channel                |
   +-----------+            |                       |
@@ -1884,7 +1888,7 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |                       |
   |3c         |            |                       |
   +-----------+------------+                       |
-  |4d         |0.298197    |                       |
+  |4d         |0.29819718  |                       |
   +-----------+            |                       |
   |ad         |            |                       |
   +-----------+            |                       |
@@ -1892,7 +1896,7 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |                       |
   |3e         |            |                       |
   +-----------+------------+                       | 
-  |1c         |0.531557    |                       |
+  |1c         |0.53155684  |                       |
   +-----------+            |                       |
   |14         |            |                       |
   +-----------+            |                       |
@@ -1900,7 +1904,7 @@ Download the :download:`sample.exr <downloads/sample.exr>`.
   +-----------+            |                       |
   |3f         |            |                       |
   +-----------+------------+                       |
-  |4c         |0.515431    |                       |
+  |4c         |0.51543117  |                       |
   +-----------+            |                       |
   |f3         |            |                       |
   +-----------+            |                       |
