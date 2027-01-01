@@ -1060,7 +1060,7 @@ integers, floating-point numbers and text strings. The third column of the table
 indicate how those basic objects form compound objects such as attributes 
 or the line offset table.
 
-The pixel values are rounded to the shortest decimal number that converts
+The floating point pixel values in the table below have been rounded to the shortest decimal number that converts
 back to the same bytes. For example, the bytes ``54 29`` are the ``HALF``
 value 0.0416259765625, shown as 0.04163.
 
