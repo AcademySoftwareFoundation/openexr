@@ -19,6 +19,7 @@
 #include "makeCubeMap.h"
 #include "makeLatLongMap.h"
 
+#include <cmath>
 #include <stdexcept>
 #include <iostream>
 #include <sstream>
@@ -276,9 +277,9 @@ main (int argc, char** argv)
                 filterRadius = strtod (argv[i + 1], 0);
                 numSamples   = strtol (argv[i + 2], 0, 0);
 
-                if (filterRadius < 0)
+                if (!std::isfinite (filterRadius) || filterRadius < 0)
                     throw invalid_argument (
-                        "Filter radius must not be less than zero");
+                        "Filter radius must be a finite number not less than zero");
 
                 if (numSamples <= 0)
                     throw invalid_argument (
