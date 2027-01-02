@@ -725,9 +725,9 @@ extract_attr_tiledesc (
             EXR_ERR_ATTR_SIZE_MISMATCH,
             "Attribute '%s': Invalid size %d (exp '%s' size %d)",
             aname,
-            attrsz,
+            (int) attrsz,
             tname,
-            (int32_t) sizeof (*attrdata));
+            (int) sizeof (*attrdata));
 
     rv = scratch->sequential_read (scratch, attrdata, sizeof (*attrdata));
     if (rv != EXR_ERR_SUCCESS)
@@ -778,15 +778,15 @@ extract_attr_bytes(
 
     exr_attr_bytes_destroy(ctxt, attrdata);
 
-    if (attrsz < sizeof(uint32_t))
+    if (attrsz < (int32_t) sizeof (uint32_t))
         return ctxt->print_error (
             ctxt,
             EXR_ERR_ATTR_SIZE_MISMATCH,
-            "Attribute '%s': Invalid size %d (exp '%s' size >= %ld)",
+            "Attribute '%s': Invalid size %d (exp '%s' size >= %d)",
             aname,
-            attrsz,
+            (int) attrsz,
             tname,
-            sizeof(uint32_t));
+            (int) sizeof (uint32_t));
 
     rv = scratch->sequential_read (scratch, &hint_length, sizeof (uint32_t));
     if (rv != EXR_ERR_SUCCESS)
@@ -797,13 +797,13 @@ extract_attr_bytes(
     if (hint_length < 0)
         return ctxt->print_error (
             ctxt, EXR_ERR_INVALID_ATTR,
-            "Attribute '%s': Invalid size (%d) for type_hint.", aname, hint_length);
+            "Attribute '%s': Invalid size (%d) for type_hint.", aname, (int) hint_length);
 
     if ((size_t) hint_length > (size_t) attrsz - sizeof (uint32_t))
         return ctxt->print_error (
             ctxt, EXR_ERR_INVALID_ATTR,
             "Attribute '%s': Invalid size (%d) for type_hint in attribute of size %d.",
-            aname, hint_length, attrsz);
+            aname, (int) hint_length, (int) attrsz);
 
     bytes_length = attrsz - sizeof(uint32_t) - hint_length;
 
